@@ -1,6 +1,7 @@
 # PS5 STOCK HUNTER — 家中電腦監控程式安裝（Windows）
 # 請在「以系統管理員身分執行」的 PowerShell 中執行。可重複執行（會自動更新）。
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 $Base  = '__WORKER_URL__'
 $Token = '__TOKEN__'
@@ -30,15 +31,27 @@ function Find-Node {
   return $null
 }
 $Node = Find-Node
+if ($Node) { try { & $Node --version | Out-Null; if ($LASTEXITCODE -ne 0) { $Node = $null } } catch { $Node = $null } }
+if (-not $Node -and (Test-Path "$Dir\node\node.exe")) { $Node = "$Dir\node\node.exe" }
 if (-not $Node) {
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    Write-Host '  安裝 Node.js（約 1～2 分鐘）…'
-    winget install -e --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements | Out-Host
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-    $Node = Find-Node
-  }
-  if (-not $Node) { Fail '無法自動安裝 Node.js。請到 https://nodejs.org 下載「LTS」版本安裝，完成後重新執行安裝指令。' }
+  # 使用免安裝版 Node.js（直接解壓縮到程式資料夾，不經過 Windows 安裝程式，避免 1603 等安裝錯誤）
+  Write-Host '  下載免安裝版 Node.js（約 30MB）…'
+  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+  $idx = (New-Object Net.WebClient).DownloadString('https://nodejs.org/dist/index.json') | ConvertFrom-Json
+  $lts = $idx | Where-Object { $_.lts -and ($_.files -contains 'win-x64-zip') } | Select-Object -First 1
+  if (-not $lts) { Fail '找不到可下載的 Node.js 版本，請稍後再試。' }
+  $ver = $lts.version
+  $zip = "$env:TEMP\node-$ver-win-x64.zip"
+  (New-Object Net.WebClient).DownloadFile("https://nodejs.org/dist/$ver/node-$ver-win-x64.zip", $zip)
+  Write-Host '  解壓縮中…'
+  if (Test-Path "$Dir\node") { Remove-Item "$Dir\node" -Recurse -Force }
+  Expand-Archive -Path $zip -DestinationPath $Dir -Force
+  Rename-Item -Path "$Dir\node-$ver-win-x64" -NewName 'node'
+  Remove-Item $zip -Force -ErrorAction SilentlyContinue
+  $Node = "$Dir\node\node.exe"
+  if (-not (Test-Path $Node)) { Fail 'Node.js 解壓縮失敗，請稍後再試。' }
 }
+$env:Path = (Split-Path $Node) + ';' + $env:Path
 $Npm = Join-Path (Split-Path $Node) 'npm.cmd'
 Ok "Node.js：$(& $Node --version)"
 
