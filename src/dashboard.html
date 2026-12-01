@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>PS5 Stock Hunter</title>
+<style>
+:root {
+  --bg: #F5F5F7; --surface: #FFFFFF; --surface-2: #FAFAFC; --ink: #1D1D1F; --ink-2: #6E6E73; --ink-3: #A1A1A6;
+  --line: rgba(0,0,0,.08); --accent: #0070D1; --accent-ink: #FFFFFF; --accent-soft: rgba(0,112,209,.10);
+  --green: #1A8F3C; --green-soft: rgba(52,199,89,.14);
+  --red: #D70015; --red-soft: rgba(255,59,48,.10);
+  --orange: #C25E00; --orange-soft: rgba(255,149,0,.14);
+  --gray: #8E8E93; --gray-soft: rgba(142,142,147,.16);
+  --radius-l: 22px; --radius-m: 14px; --radius-s: 10px;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.04);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000; --surface: #1C1C1E; --surface-2: #232326; --ink: #F5F5F7; --ink-2: #A1A1A6; --ink-3: #6E6E73;
+    --line: rgba(255,255,255,.09); --accent: #2E8BFF; --accent-soft: rgba(46,139,255,.16);
+    --green: #30D158; --green-soft: rgba(48,209,88,.16); --red: #FF453A; --red-soft: rgba(255,69,58,.15);
+    --orange: #FF9F0A; --orange-soft: rgba(255,159,10,.16); --gray: #98989D; --gray-soft: rgba(152,152,157,.18);
+    --shadow: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --surface: #1C1C1E; --surface-2: #232326; --ink: #F5F5F7; --ink-2: #A1A1A6; --ink-3: #6E6E73;
+  --line: rgba(255,255,255,.09); --accent: #2E8BFF; --accent-soft: rgba(46,139,255,.16);
+  --green: #30D158; --green-soft: rgba(48,209,88,.16); --red: #FF453A; --red-soft: rgba(255,69,58,.15);
+  --orange: #FF9F0A; --orange-soft: rgba(255,159,10,.16); --gray: #98989D; --gray-soft: rgba(152,152,157,.18);
+  --shadow: none; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum";
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px 64px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-2); }
+.faint { color: var(--ink-3); }
+.hidden { display: none !important; }
+@media (max-width: 560px) { .hide-sm { display: none; } .brand span { display: none; } }
+
+/* Header */
+header.top { position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background: color-mix(in srgb, var(--bg) 78%, transparent); border-bottom: 1px solid var(--line); }
+header.top .row { max-width: 1120px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 14px; }
+.brand { display: flex; flex-direction: column; line-height: 1.15; margin-right: auto; }
+.brand b { font-size: 17px; letter-spacing: .04em; font-weight: 700; }
+.brand span { font-size: 12px; color: var(--ink-2); letter-spacing: .01em; }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray); flex: none; }
+.dot.green { background: var(--green); } .dot.red { background: var(--red); } .dot.orange { background: var(--orange); } .dot.gray { background: var(--gray); }
+.dot.live { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 60%, transparent); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 55%, transparent); } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .dot.live { animation: none; } * { transition: none !important; } }
+.icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; cursor: pointer; }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Switch */
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; user-select: none; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch .track { width: 44px; height: 26px; border-radius: 999px; background: var(--gray-soft); position: relative; transition: background .2s; flex: none; }
+.switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.switch input:checked + .track { background: var(--green); }
+.switch input:checked + .track::after { transform: translateX(18px); }
+.switch input:focus-visible + .track { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Verdict hero */
+.verdict { margin-top: 28px; }
+.verdict h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.1; letter-spacing: -.02em; margin: 0; font-weight: 700; max-width: 22ch; }
+.verdict p { margin: 10px 0 0; color: var(--ink-2); font-size: 16px; max-width: 62ch; }
+.verdict.buy h1 { color: var(--green); }
+.buy-list { display: grid; gap: 12px; margin-top: 18px; }
+.buy-item { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 16px 18px; border-radius: var(--radius-l); background: var(--green-soft); border: 1px solid color-mix(in srgb, var(--green) 35%, transparent); }
+.buy-item .t { font-weight: 700; font-size: 17px; }
+.buy-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { .buy-item { grid-template-columns: 1fr; } .buy-actions { justify-content: stretch; } .buy-actions .btn { flex: 1; } }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 999px; padding: 9px 16px; font-weight: 600; font-size: 14px; cursor: pointer; background: var(--surface); color: var(--ink); border: 1px solid var(--line); text-decoration: none !important; white-space: nowrap; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.go { background: var(--green); color: #fff; border-color: transparent; font-size: 16px; padding: 12px 20px; }
+.btn.danger { color: var(--red); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; margin-top: 28px; background: var(--line); border-radius: var(--radius-l); overflow: hidden; border: 1px solid var(--line); }
+.stat { background: var(--surface); padding: 16px 18px; min-width: 0; }
+.stat .v { font-size: 26px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat .v.sm { font-size: 17px; line-height: 1.6; }
+.stat .k { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+@media (max-width: 900px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 520px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* Segmented nav */
+.seg-wrap { position: sticky; top: 61px; z-index: 10; padding: 14px 0 10px; background: linear-gradient(var(--bg) 75%, transparent); margin-top: 18px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--gray-soft); gap: 2px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg button { border: 0; background: transparent; padding: 7px 16px; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+section.view { margin-top: 8px; }
+.section-head { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 12px; flex-wrap: wrap; }
+.section-head h2 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+.section-head .sp { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.panel { background: var(--surface); border-radius: var(--radius-l); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.panel + .panel { margin-top: 14px; }
+.panel-pad { padding: 18px 20px; }
+.panel h3 { margin: 0 0 10px; font-size: 16px; }
+
+/* Product rows */
+.plist { list-style: none; margin: 0; padding: 0; }
+.prow { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--line); }
+.prow:first-child { border-top: 0; }
+.prow.off { opacity: .5; }
+.pimg { width: 64px; height: 64px; border-radius: 12px; background: var(--surface-2); object-fit: contain; border: 1px solid var(--line); }
+.pname { font-weight: 650; font-size: 16px; line-height: 1.3; }
+.pmeta { font-size: 13px; color: var(--ink-2); margin-top: 3px; display: flex; gap: 4px 14px; flex-wrap: wrap; }
+.preason { font-size: 13px; color: var(--ink-3); margin-top: 4px; overflow-wrap: anywhere; }
+.pright { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.price { font-size: 19px; font-weight: 700; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.chip.green { color: var(--green); background: var(--green-soft); }
+.chip.red { color: var(--red); background: var(--red-soft); }
+.chip.orange { color: var(--orange); background: var(--orange-soft); }
+.chip.gray { color: var(--gray); background: var(--gray-soft); }
+.tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+.tag.warn { background: var(--orange-soft); color: var(--orange); }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .prow { grid-template-columns: 52px minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .pimg { width: 52px; height: 52px; }
+  .pright { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+}
+
+/* Tables */
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 13px; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl td.r, .tbl th.r { text-align: right; }
+.scroll-x { overflow-x: auto; }
+
+/* Timeline */
+.timeline { list-style: none; margin: 0; padding: 4px 0; }
+.timeline li { position: relative; padding: 0 0 18px 26px; }
+.timeline li::before { content: ""; position: absolute; left: 6px; top: 18px; bottom: 0; width: 2px; background: var(--line); }
+.timeline li:last-child::before { display: none; }
+.timeline li::after { content: ""; position: absolute; left: 1px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.timeline li.ended::after { background: var(--ink-3); box-shadow: 0 0 0 3px var(--gray-soft); }
+.timeline .when { font-weight: 650; }
+.strips { display: grid; gap: 10px; }
+.strip { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 12px; align-items: center; font-size: 13px; }
+.strip .bar { position: relative; height: 18px; border-radius: 6px; background: var(--red-soft); overflow: hidden; }
+.strip .bar i { position: absolute; top: 0; bottom: 0; background: var(--green); min-width: 3px; }
+.axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); margin-left: calc(min(220px, 30%) + 12px); }
+@media (max-width: 640px) { .strip { grid-template-columns: 1fr; gap: 4px; } .axis { margin-left: 0; } }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 860px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px; }
+.kv dt { color: var(--ink-2); }
+.kv dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.chart-box { position: relative; height: 320px; }
+.empty { padding: 28px 20px; text-align: center; color: var(--ink-2); }
+
+/* Forms */
+.field { display: grid; gap: 6px; margin-bottom: 14px; }
+.field label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.field .hint { font-size: 12px; color: var(--ink-3); }
+.input, select.input, textarea.input { width: 100%; padding: 10px 12px; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--surface-2); outline: none; }
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 520px) { .form-row { grid-template-columns: 1fr; } }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.setting:first-of-type { border-top: 0; }
+.setting .d { font-size: 13px; color: var(--ink-2); }
+
+dialog { border: 0; border-radius: var(--radius-l); padding: 0; background: var(--surface); color: var(--ink); width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 40px); box-shadow: 0 30px 80px rgba(0,0,0,.35); }
+dialog::backdrop { background: rgba(0,0,0,.4); backdrop-filter: blur(4px); }
+dialog .dh { padding: 18px 20px 0; display: flex; align-items: center; }
+dialog .dh h3 { margin: 0; font-size: 19px; }
+dialog .db { padding: 16px 20px; overflow: auto; }
+dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--line); }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0; background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 14px; font-weight: 600; font-size: 14px; z-index: 100; transition: all .25s; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Login */
+.login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login .box { width: min(380px, 100%); text-align: center; }
+.login h1 { font-size: 28px; letter-spacing: .04em; margin: 0; }
+.login p { color: var(--ink-2); margin: 6px 0 28px; }
+.login .err { color: var(--red); font-size: 14px; min-height: 20px; margin-top: 10px; }
+.banner { margin-top: 16px; padding: 12px 16px; border-radius: var(--radius-m); font-size: 14px; background: var(--orange-soft); color: var(--orange); font-weight: 600; }
+.banner.red { background: var(--red-soft); color: var(--red); }
+</style>
+</head>
+<body>
+
+<div id="login" class="login hidden">
+  <form class="box" id="loginForm">
+    <h1>PS5 STOCK HUNTER</h1>
+    <p>24/7 Inventory Intelligence System</p>
+    <input class="input" type="password" id="pw" placeholder="管理密碼" autocomplete="current-password" required style="text-align:center;padding:14px">
+    <button class="btn primary" style="width:100%;margin-top:12px;padding:13px" type="submit">登入</button>
+    <div class="err" id="loginErr" role="alert"></div>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="row">
+      <div class="brand"><b>PS5 STOCK HUNTER</b><span>24/7 Inventory Intelligence System</span></div>
+      <span class="pill" id="enginePill"><span class="dot"></span><span>載入中</span></span>
+      <label class="switch" title="搶購模式：提高指定商品的檢查頻率">
+        <input type="checkbox" id="huntToggle"><span class="track"></span><span class="hide-sm">搶購模式</span>
+      </label>
+      <button class="icon-btn" id="themeBtn" aria-label="切換深色／淺色模式">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="banners"></div>
+    <div class="verdict" id="verdict"><h1>讀取中…</h1></div>
+
+    <div class="stats" id="stats" aria-live="polite"></div>
+
+    <div class="seg-wrap">
+      <div class="seg" role="tablist" id="tabs">
+        <button role="tab" data-v="products" aria-selected="true">商品監控</button>
+        <button role="tab" data-v="history" aria-selected="false">補貨歷史</button>
+        <button role="tab" data-v="prices" aria-selected="false">價格分析</button>
+        <button role="tab" data-v="system" aria-selected="false">系統狀態</button>
+        <button role="tab" data-v="settings" aria-selected="false">設定</button>
+      </div>
+    </div>
+
+    <section class="view" id="v-products">
+      <div class="section-head"><h2>商品監控清單</h2><div class="sp"><button class="btn" id="runAllBtn">全部立即檢查</button><button class="btn primary" id="addBtn">新增商品</button></div></div>
+      <div class="panel"><ul class="plist" id="plist"></ul></div>
+    </section>
+
+    <section class="view hidden" id="v-history">
+      <div class="section-head"><h2>補貨歷史</h2><span class="muted" id="histNote"></span></div>
+      <div class="panel panel-pad"><h3>近 14 天可購買時段</h3><div class="strips" id="strips"></div><div class="axis" id="axis"></div></div>
+      <div class="panel panel-pad"><h3>補貨時間軸</h3><ul class="timeline" id="timeline"></ul></div>
+    </section>
+
+    <section class="view hidden" id="v-prices">
+      <div class="section-head"><h2>價格分析</h2>
+        <div class="sp"><select class="input" id="priceDays" style="width:auto"><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="365">近 1 年</option></select></div>
+      </div>
+      <div class="panel panel-pad"><div class="chart-box"><canvas id="priceChart" aria-label="各通路價格走勢圖"></canvas></div><div class="empty hidden" id="priceEmpty">還沒有價格變化紀錄。系統每次讀到新價格都會記下來。</div></div>
+      <div class="panel scroll-x"><table class="tbl" id="priceTable"></table></div>
+    </section>
+
+    <section class="view hidden" id="v-system">
+      <div class="section-head"><h2>監控系統狀態</h2><span class="muted" id="sysUpdated"></span></div>
+      <div class="grid3" id="sysCards"></div>
+      <div class="panel scroll-x" style="margin-top:14px"><table class="tbl" id="storeTable"></table></div>
+      <div class="grid2" style="margin-top:14px">
+        <div class="panel panel-pad"><h3>最近錯誤</h3><div id="errList"></div></div>
+        <div class="panel panel-pad"><h3>最近通知</h3><div id="notifList"></div></div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="v-settings">
+      <div class="section-head"><h2>設定</h2></div>
+      <div class="grid2">
+        <div class="panel panel-pad">
+          <h3>監控</h3>
+          <div class="setting"><div><b>暫停所有監控</b><div class="d">暫停期間不會檢查任何商品，也不會寄補貨信。</div></div><label class="switch"><input type="checkbox" id="pausedToggle"><span class="track"></span></label></div>
+          <div class="setting"><div><b>搶購模式</b><div class="d">標記為搶購目標的 momo 商品改為每 30 秒檢查，信件標題加上【搶購模式】。</div></div><label class="switch"><input type="checkbox" id="huntToggle2"><span class="track"></span></label></div>
+          <div class="field" style="margin-top:12px"><label for="sDrop">降價通知門檻（%）</label><input class="input" id="sDrop" type="number" min="1" max="50"><span class="hint">有貨期間價格比上次通知低於這個比例才寄信。</span></div>
+          <div class="field"><label for="sAlert">連續失敗幾次寄異常通知</label><input class="input" id="sAlert" type="number" min="2" max="60"></div>
+          <div class="form-row">
+            <div class="field"><label for="sRender">PChome 瀏覽器抽查間隔（分鐘）</label><input class="input" id="sRender" type="number" min="10" max="720"></div>
+            <div class="field"><label for="sCap">每日瀏覽器渲染上限（次）</label><input class="input" id="sCap" type="number" min="10" max="110"><span class="hint">Cloudflare 免費額度約每天 10 分鐘。</span></div>
+          </div>
+          <div id="storeSettings"></div>
+          <button class="btn primary" id="saveSettings">儲存設定</button>
+        </div>
+        <div class="panel panel-pad">
+          <h3>Email 通知</h3>
+          <dl class="kv" id="emailKv"></dl>
+          <p class="muted" style="font-size:14px">寄一封測試信，確認手機有跳出推播。沒跳推播的話，到 Gmail App 的通知設定開啟「所有新郵件」。</p>
+          <button class="btn primary" id="testEmailBtn">寄送測試信</button>
+          <h3 style="margin-top:24px">外部健康檢查</h3>
+          <p class="muted" style="font-size:14px" id="hbText"></p>
+          <h3 style="margin-top:24px">登出</h3>
+          <button class="btn" id="logoutBtn">登出這台裝置</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="pDialog">
+  <form method="dialog" id="pForm">
+    <div class="dh"><h3 id="pTitle">新增商品</h3></div>
+    <div class="db">
+      <div class="field" id="fInputWrap"><label for="fInput">商品網址或編號</label><input class="input" id="fInput" placeholder="https://www.momoshop.com.tw/product/14881502"><span class="hint">支援 momo、PChome 商品頁網址或編號；其他電商貼網址會使用通用結構化資料模組。</span></div>
+      <div class="field"><label for="fName">顯示名稱</label><input class="input" id="fName" required maxlength="120"></div>
+      <div class="form-row">
+        <div class="field"><label for="fModel">型號</label><input class="input" id="fModel" placeholder="CFI-2118A01"></div>
+        <div class="field"><label for="fCat">分類</label><select class="input" id="fCat"><option value="console">主機</option><option value="bundle">組合包</option><option value="other">其他商品</option></select></div>
+      </div>
+      <div class="field" id="fBundleWrap"><label for="fBundle">組合內容／附贈商品</label><input class="input" id="fBundle" placeholder="例如：主機＋第二支手把＋遊戲片"></div>
+      <div class="field"><label for="fMatch">頁面必須出現的型號或關鍵字（逗號分隔，符合其一即可）</label><input class="input" id="fMatch" placeholder="CFI-2118A01"><span class="hint">用來確認抓到的是正確商品，避免把周邊或其他型號誤判成主機。</span></div>
+      <div class="field"><label for="fExclude">標題出現就排除的字（逗號分隔）</label><input class="input" id="fExclude" placeholder="二手, 福利品, 水貨"></div>
+      <div class="form-row">
+        <div class="field"><label for="fMin">合理最低價</label><input class="input" id="fMin" type="number" inputmode="numeric"></div>
+        <div class="field"><label for="fMax">合理最高價</label><input class="input" id="fMax" type="number" inputmode="numeric"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="fRef">參考價</label><input class="input" id="fRef" type="number" inputmode="numeric"></div>
+        <div class="field"><label for="fInterval">檢查間隔（秒，空白＝通路預設）</label><input class="input" id="fInterval" type="number" min="30"></div>
+      </div>
+      <div class="field" id="fListingWrap"><label for="fListing">PChome 分類頁網址（快速訊號，可留空）</label><input class="input" id="fListing" placeholder="https://24h.pchome.com.tw/store/DGBJG9"></div>
+      <div class="form-row">
+        <div class="field"><label for="fPriority">優先順序（數字越大越先檢查）</label><input class="input" id="fPriority" type="number"></div>
+        <div class="field"><label>&nbsp;</label><label class="switch"><input type="checkbox" id="fHunt" checked><span class="track"></span>搶購目標</label></div>
+      </div>
+      <div class="field" id="fEnabledWrap"><label class="switch"><input type="checkbox" id="fEnabled" checked><span class="track"></span>啟用監控</label></div>
+    </div>
+    <div class="df">
+      <button class="btn danger hidden" type="button" id="pDelete" style="margin-right:auto">刪除商品</button>
+      <button class="btn" type="button" id="pCancel">取消</button>
+      <button class="btn primary" type="submit" id="pSave">儲存</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n) => n == null ? '—' : 'NT$' + Number(n).toLocaleString('en-US');
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (ms, withSec) => {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    const s = `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return withSec ? s + ':' + pad(d.getSeconds()) : s;
+  };
+  const ago = (ms) => {
+    if (!ms) return '從未';
+    const s = Math.round((Date.now() - ms) / 1000);
+    if (s < 0) return `${Math.ceil(-s)} 秒後`;
+    if (s < 60) return `${s} 秒前`;
+    if (s < 3600) return `${Math.floor(s / 60)} 分鐘前`;
+    if (s < 86400) return `${Math.floor(s / 3600)} 小時前`;
+    return `${Math.floor(s / 86400)} 天前`;
+  };
+  const until = (ms) => {
+    if (!ms) return '—';
+    const s = Math.round((ms - Date.now()) / 1000);
+    if (s <= 0) return '下一輪排程';
+    if (s < 60) return `${s} 秒後`;
+    return `${Math.round(s / 60)} 分鐘後`;
+  };
+  const dur = (ms) => {
+    const m = Math.round(ms / 60000);
+    if (m < 1) return '不到 1 分鐘';
+    if (m < 60) return `${m} 分鐘`;
+    const h = Math.floor(m / 60);
+    return h < 48 ? `${h} 小時 ${m % 60} 分` : `${Math.floor(h / 24)} 天 ${h % 24} 小時`;
+  };
+
+  let S = null;
+  let view = 'products';
+  let editing = null;
+  let chart = null;
+  let timer = null;
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...opts });
+    if (res.status === 401) { showLogin(); throw new Error('請先登入'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  // ---------- Theme ----------
+  const savedTheme = (() => { try { return localStorage.getItem('psh-theme'); } catch { return null; } })();
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  $('#themeBtn').onclick = () => {
+    const dark = document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === 'dark'
+      : matchMedia('(prefers-color-scheme: dark)').matches;
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('psh-theme', next); } catch {}
+    if (view === 'prices') loadPrices();
+  };
+
+  // ---------- Login ----------
+  function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); clearInterval(timer); $('#pw').focus(); }
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('#loginErr').textContent = '';
+    try {
+      await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('#pw').value }) });
+      $('#login').classList.add('hidden'); start();
+    } catch (err) { $('#loginErr').textContent = err.message; }
+  };
+  $('#logoutBtn').onclick = async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); showLogin(); };
+
+  // ---------- Tabs ----------
+  $('#tabs').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    view = b.dataset.v;
+    document.querySelectorAll('#tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    document.querySelectorAll('section.view').forEach((s) => s.classList.toggle('hidden', s.id !== 'v-' + view));
+    if (view === 'prices') loadPrices();
+    render();
+  };
+
+  // ---------- Rendering ----------
+  function render() {
+    if (!S) return;
+    renderHeader(); renderBanners(); renderVerdict(); renderStats();
+    if (view === 'products') renderProducts();
+    if (view === 'history') renderHistory();
+    if (view === 'prices') renderPriceTable();
+    if (view === 'system') renderSystem();
+    if (view === 'settings') renderSettings();
+  }
+
+  function renderHeader() {
+    const map = {
+      running: ['green live', '監控中'], paused: ['orange', '已暫停'], stalled: ['red', '引擎停滯'], not_started: ['gray', '等待首次執行'],
+    };
+    const [cls, txt] = map[S.engine] || ['gray', S.engine];
+    $('#enginePill').innerHTML = `<span class="dot ${cls}"></span><span>${txt}</span>`;
+    $('#enginePill').title = '最近一次排程：' + ago(S.server.last_run_ok_at);
+    $('#huntToggle').checked = S.settings.hunt_mode;
+  }
+
+  function renderBanners() {
+    const out = [];
+    if (!S.server.email.configured) out.push(['red', 'Email 尚未設定，補貨時無法寄信。請依說明設定 GMAIL_USER 與 GMAIL_APP_PASSWORD。']);
+    else if (S.server.email.last_error && (S.server.email.last_error_at || 0) > (S.server.email.last_ok_at || 0)) out.push(['red', '最近一次寄信失敗：' + S.server.email.last_error]);
+    if (S.engine === 'stalled') out.push(['red', '監控引擎超過 3 分鐘沒有執行，最近一次：' + ago(S.server.last_run_ok_at)]);
+    const alerts = S.stores.filter((s) => s.alert_open);
+    if (alerts.length) out.push(['orange', alerts.map((s) => s.name).join('、') + ' 目前監控異常，系統持續重試中（不會當成缺貨）。']);
+    if (!S.server.browser_run.configured) out.push(['orange', 'PChome 瀏覽器確認尚未設定，PChome 只能依分類頁判斷。']);
+    $('#banners').innerHTML = out.map(([c, t]) => `<div class="banner ${c === 'red' ? 'red' : ''}">${esc(t)}</div>`).join('');
+  }
+
+  function productLinks(p, big) {
+    const cls = big ? 'btn go' : 'btn small';
+    let h = `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener">開啟購買頁</a>`;
+    if (p.app_link) h += `<a class="btn ${big ? '' : 'small'}" href="/go/${p.id}?to=app">用 App 開啟</a>`;
+    return h;
+  }
+
+  function renderVerdict() {
+    const el = $('#verdict');
+    const live = S.products.filter((p) => p.enabled && p.buyable);
+    if (live.length) {
+      el.className = 'verdict buy';
+      el.innerHTML = `<h1>${live.length === 1 ? esc(live[0].store_name + ' ' + live[0].name) + ' 現在可以買' : `${live.length} 個商品現在可以買`}</h1>
+        <p>請立刻下單。加入購物車不代表保留庫存，付款完成才算數。</p>
+        <div class="buy-list">${live.map((p) => `<div class="buy-item"><div><div class="t">${esc(p.store_name)}　${esc(p.name)}</div><div class="muted num">${money(p.current_price)}　補貨於 ${fmt(p.last_restock_at, true)}</div></div><div class="buy-actions">${productLinks(p, true)}</div></div>`).join('')}</div>`;
+      return;
+    }
+    el.className = 'verdict';
+    const unsure = S.products.filter((p) => p.enabled && p.color !== 'red');
+    let sub = `正在監控 ${S.stats.total} 個商品，最近一次成功檢查是 ${ago(S.stats.last_success_at)}。補貨時會立即寄信到 ${esc(S.server.email.to)}。`;
+    if (S.settings.paused) sub = '監控已暫停，目前不會檢查任何商品。';
+    else if (unsure.length) sub += ` 其中 ${unsure.length} 個商品暫時無法確認，詳見下方原因。`;
+    el.innerHTML = `<h1>${S.settings.paused ? '監控已暫停' : '目前沒有通路可以買'}</h1><p>${sub}</p>`;
+  }
+
+  function renderStats() {
+    const eng = { running: '運作中', paused: '已暫停', stalled: '停滯', not_started: '未啟動' }[S.engine];
+    const items = [
+      [S.stats.total, '監控商品'],
+      [S.stats.in_stock, '目前有貨'],
+      [S.stats.out_of_stock, '目前缺貨'],
+      [S.stats.checks_today.toLocaleString(), '今日偵測次數'],
+      [ago(S.stats.last_success_at), '最近成功檢查', true],
+      [eng, '監控引擎', true],
+    ];
+    $('#stats').innerHTML = items.map(([v, k, sm]) => `<div class="stat"><div class="v num ${sm ? 'sm' : ''}">${esc(v)}</div><div class="k">${k}</div></div>`).join('');
+  }
+
+  function renderProducts() {
+    const rows = S.products.map((p) => {
+      const tags = [];
+      if (p.category === 'bundle') tags.push(`<span class="tag">組合包${p.bundle_note ? '：' + esc(p.bundle_note) : ''}</span>`);
+      if (S.settings.hunt_mode && p.hunt_target) tags.push('<span class="tag">搶購目標</span>');
+      if (p.price_alert) tags.push(`<span class="tag warn">${esc(p.price_alert)}</span>`);
+      if (p.pending_confirm) tags.push('<span class="tag warn">二次確認中</span>');
+      const img = p.image_url ? `<img class="pimg" src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="pimg"></div>';
+      return `<li class="prow ${p.enabled ? '' : 'off'}">
+        ${img}
+        <div style="min-width:0">
+          <div class="pname">${esc(p.name)} ${tags.join(' ')}</div>
+          <div class="pmeta"><span>${esc(p.store_name)}</span><span>${esc(p.model || '—')}</span><span>檢查 ${ago(p.last_checked_at)}</span><span>下次 ${p.enabled ? until(p.next_check_at) : '已停用'}</span><span>最近補貨 ${p.last_restock_at ? fmt(p.last_restock_at) : '尚無紀錄'}</span></div>
+          <div class="preason">${esc(p.status_reason || '')}</div>
+        </div>
+        <div class="pright">
+          <span class="price num">${money(p.current_price)}</span>
+          <span class="chip ${p.color}"><span class="dot ${p.color}"></span>${esc(p.status_label)}</span>
+          <div class="row-actions">
+            <a class="btn small" href="${esc(p.url)}" target="_blank" rel="noopener">商品頁</a>
+            <button class="btn small" data-check="${p.id}">立即檢查</button>
+            <button class="btn small" data-edit="${p.id}">編輯</button>
+          </div>
+        </div>
+      </li>`;
+    });
+    $('#plist').innerHTML = rows.join('') || '<li class="empty">還沒有監控商品。按「新增商品」貼上商品網址即可開始。</li>';
+  }
+
+  function renderHistory() {
+    const days = 14, end = Date.now(), start = end - days * 86400000;
+    const evs = S.restocks;
+    $('#histNote').textContent = evs.length ? `共 ${evs.length} 次補貨紀錄` : '';
+    $('#strips').innerHTML = S.products.map((p) => {
+      const segs = evs.filter((e) => e.product_id === p.id && (e.ended_at || end) >= start).map((e) => {
+        const a = Math.max(e.started_at, start), b = e.ended_at || end;
+        const l = ((a - start) / (end - start)) * 100, w = ((b - a) / (end - start)) * 100;
+        return `<i style="left:${l}%;width:${w}%" title="${fmt(e.started_at)} – ${e.ended_at ? fmt(e.ended_at) : '仍有貨'}"></i>`;
+      }).join('');
+      return `<div class="strip"><div><b>${esc(p.store_name)}</b> ${esc(p.name)}</div><div class="bar" role="img" aria-label="${esc(p.name)} 近 14 天可購買時段">${segs}</div></div>`;
+    }).join('');
+    const ticks = [0, 3.5, 7, 10.5, 14].map((d) => { const t = new Date(start + d * 86400000); return `<span>${t.getMonth() + 1}/${t.getDate()}</span>`; });
+    $('#axis').innerHTML = ticks.join('');
+    $('#timeline').innerHTML = evs.length ? evs.map((e) => `<li class="${e.ended_at ? 'ended' : ''}">
+        <div class="when num">${fmt(e.started_at, true)}　${esc(S.stores.find((s) => s.id === e.store_id)?.name || e.store_id)}</div>
+        <div>${esc(e.name)}　<b class="num">${money(e.price)}</b></div>
+        <div class="muted">${e.ended_at ? `持續 ${dur(e.ended_at - e.started_at)}，於 ${fmt(e.ended_at, true)} 再次售完` : `仍可購買（已持續 ${dur(Date.now() - e.started_at)}）`}</div>
+      </li>`).join('') : '<li style="padding-left:0" class="muted">尚未偵測到任何補貨。系統一偵測到就會記錄在這裡，並寄信通知你。</li>';
+  }
+
+  function renderPriceTable() {
+    const rows = S.products.map((p) => {
+      const change = p.reference_price && p.current_price ? p.current_price - p.reference_price : null;
+      return `<tr><td><b>${esc(p.store_name)}</b><br><span class="muted">${esc(p.name)}</span></td>
+        <td class="r num">${money(p.current_price)}</td><td class="r num">${money(p.min_price)}</td><td class="r num">${money(p.max_price)}</td>
+        <td class="r num">${money(p.reference_price)}</td>
+        <td class="r num">${change == null ? '—' : (change > 0 ? '+' : '') + change.toLocaleString()}</td>
+        <td>${p.price_alert ? `<span class="tag warn">${esc(p.price_alert)}</span>` : '<span class="faint">正常</span>'}</td></tr>`;
+    });
+    $('#priceTable').innerHTML = `<thead><tr><th>商品</th><th class="r">目前價格</th><th class="r">歷史最低</th><th class="r">歷史最高</th><th class="r">參考價</th><th class="r">與參考價差</th><th>警示</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  }
+
+  async function loadPrices() {
+    renderPriceTable();
+    if (typeof Chart === 'undefined') { $('#priceEmpty').textContent = '圖表元件載入失敗（網路問題），下方表格仍為即時資料。'; $('#priceEmpty').classList.remove('hidden'); return; }
+    const days = Number($('#priceDays').value);
+    const d = await api('/api/price-history?days=' + days);
+    const cs = getComputedStyle(document.documentElement);
+    const colors = ['#0070D1', '#E5005A', '#1A8F3C', '#C25E00', '#7D4CDB', '#00897B', '#8E8E93'];
+    const datasets = S.products.map((p, i) => {
+      const pts = [];
+      const startP = d.start.find((x) => x.product_id === p.id);
+      if (startP) pts.push({ x: d.since, y: startP.price });
+      d.points.filter((x) => x.product_id === p.id).forEach((x) => pts.push({ x: x.at, y: x.price }));
+      if (pts.length && p.current_price != null) pts.push({ x: Date.now(), y: p.current_price });
+      return { label: `${p.store_name} ${p.name}`, data: pts, stepped: 'before', borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], pointRadius: 2, borderWidth: 2 };
+    }).filter((ds) => ds.data.length);
+    $('#priceEmpty').classList.toggle('hidden', datasets.length > 0);
+    if (chart) chart.destroy();
+    if (!datasets.length) return;
+    const ink2 = cs.getPropertyValue('--ink-2').trim(), line = cs.getPropertyValue('--line').trim();
+    chart = new Chart($('#priceChart'), {
+      type: 'line', data: { datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'nearest', intersect: false },
+        scales: {
+          x: { type: 'linear', min: d.since, max: Date.now(), ticks: { color: ink2, callback: (v) => { const t = new Date(v); return `${t.getMonth() + 1}/${t.getDate()}`; }, maxTicksLimit: 8 }, grid: { color: line } },
+          y: { ticks: { color: ink2, callback: (v) => 'NT$' + Number(v).toLocaleString() }, grid: { color: line } },
+        },
+        plugins: {
+          legend: { labels: { color: ink2, boxWidth: 12 } },
+          tooltip: { callbacks: { title: (it) => fmt(it[0].parsed.x, true), label: (it) => `${it.dataset.label}：${money(it.parsed.y)}` } },
+        },
+      },
+    });
+  }
+  $('#priceDays').onchange = loadPrices;
+
+  function renderSystem() {
+    $('#sysUpdated').textContent = '資料更新於 ' + fmt(S.now, true);
+    const srv = S.server, em = srv.email;
+    const card = (title, color, value, lines) => `<div class="panel panel-pad"><h3><span class="dot ${color}" style="display:inline-block;margin-right:8px"></span>${title}</h3><div style="font-size:22px;font-weight:700" class="num">${esc(value)}</div><dl class="kv" style="margin-top:10px">${lines.map(([k, v]) => `<dt>${k}</dt><dd class="num">${esc(v)}</dd>`).join('')}</dl></div>`;
+    const engColor = { running: 'green', paused: 'orange', stalled: 'red', not_started: 'gray' }[S.engine];
+    const emailColor = !em.configured ? 'red' : em.last_error && (em.last_error_at || 0) > (em.last_ok_at || 0) ? 'red' : 'green';
+    $('#sysCards').innerHTML = [
+      card('伺服器與排程', engColor, { running: '運作中', paused: '已暫停', stalled: '停滯', not_started: '尚未執行' }[S.engine], [
+        ['最近排程', ago(srv.last_run_ok_at)], ['本輪檢查', srv.summary ? `${srv.summary.checked} 個商品` : '—'], ['下次檢查', until(S.stats.next_check_at)],
+        ['最近例外', srv.last_run_error ? `${fmt(srv.last_run_error_at)} ${srv.last_run_error}` : '無'],
+      ]),
+      card('Email 發送', emailColor, em.configured ? (em.mode === 'log' ? '測試模式' : 'Gmail SMTP') : '未設定', [
+        ['收件人', em.to], ['最近成功', em.last_ok_at ? fmt(em.last_ok_at, true) : '尚無'], ['最近失敗', em.last_error_at ? `${fmt(em.last_error_at)} ${em.last_error}` : '無'],
+      ]),
+      card('PChome 瀏覽器確認', srv.browser_run.configured ? 'green' : 'orange', srv.browser_run.configured ? `今日 ${srv.browser_run.today} / ${srv.browser_run.cap} 次` : '未設定', [
+        ['外部心跳', srv.heartbeat_configured ? '已設定（healthchecks.io）' : '未設定'],
+      ]),
+    ].join('');
+    $('#storeTable').innerHTML = `<thead><tr><th>通路</th><th>連線狀態</th><th>監控模組</th><th class="r">24h 成功率</th><th class="r">24h 檢查</th><th>最近成功</th><th>連續失敗</th><th>最近錯誤</th></tr></thead><tbody>${S.stores.map((s) => {
+      const color = !s.enabled ? 'gray' : s.alert_open ? 'red' : s.consecutive_failures ? 'orange' : s.checks_24h ? 'green' : 'gray';
+      const label = !s.enabled ? '停用' : s.alert_open ? '異常' : s.consecutive_failures ? '重試中' : s.checks_24h ? '正常' : '尚無資料';
+      return `<tr><td><b>${esc(s.name)}</b><br><span class="muted">${s.products} 個商品</span></td><td><span class="chip ${color}"><span class="dot ${color}"></span>${label}</span></td>
+        <td class="muted" style="max-width:260px">${esc(s.notes || s.module)}</td><td class="r num">${s.success_rate_24h == null ? '—' : s.success_rate_24h + '%'}</td><td class="r num">${s.checks_24h}</td>
+        <td class="num">${ago(s.last_success_at)}</td><td class="num">${s.consecutive_failures}</td><td class="muted" style="max-width:280px">${esc(s.last_error || '—')}${s.last_error_at ? '<br>' + fmt(s.last_error_at) : ''}</td></tr>`;
+    }).join('')}</tbody>`;
+    $('#errList').innerHTML = S.errors.length ? `<table class="tbl">${S.errors.map((e) => `<tr><td class="num" style="white-space:nowrap">${fmt(e.at, true)}</td><td><b>${esc(e.name || e.store_id)}</b><br><span class="muted">${esc(e.reason)}</span></td></tr>`).join('')}</table>` : '<p class="muted">最近沒有錯誤。</p>';
+    const kindName = { restock: '補貨', new_channel: '新通路', price_drop: '降價', system_alert: '異常', system_recovered: '恢復', test: '測試' };
+    $('#notifList').innerHTML = S.notifications.length ? `<table class="tbl">${S.notifications.map((n) => `<tr><td class="num" style="white-space:nowrap">${fmt(n.created_at, true)}</td><td><span class="tag">${kindName[n.kind] || n.kind}</span> ${esc(n.subject)}<br><span class="${n.status === 'sent' ? 'muted' : ''}" style="${n.status === 'failed' ? 'color:var(--red)' : ''}">${n.status === 'sent' ? '已寄出 ' + fmt(n.sent_at, true) : n.status === 'failed' ? `寄送失敗（第 ${n.attempts} 次）：${esc(n.last_error)}` : '等待寄送'}</span></td></tr>`).join('')}</table>` : '<p class="muted">還沒有寄出任何通知。</p>';
+  }
+
+  let settingsDirty = false;
+  function renderSettings() {
+    $('#pausedToggle').checked = S.settings.paused;
+    $('#huntToggle2').checked = S.settings.hunt_mode;
+    if (!settingsDirty) {
+      $('#sDrop').value = S.settings.price_drop_pct; $('#sAlert').value = S.settings.alert_after_failures;
+      $('#sRender').value = S.settings.render_interval_min; $('#sCap').value = S.settings.render_daily_cap;
+      $('#storeSettings').innerHTML = '<h3 style="margin-top:8px">各通路檢查間隔（秒）</h3>' + S.stores.map((s) => `
+        <div class="form-row" data-store="${esc(s.id)}">
+          <div class="field"><label>${esc(s.name)}　一般</label><input class="input" type="number" min="30" data-k="default_interval_sec" value="${s.default_interval_sec}"></div>
+          <div class="field"><label>${esc(s.name)}　搶購模式</label><input class="input" type="number" min="30" data-k="hunt_interval_sec" value="${s.hunt_interval_sec}"></div>
+        </div>`).join('');
+    }
+    const em = S.server.email;
+    $('#emailKv').innerHTML = [['收件人', em.to], ['寄送方式', em.mode === 'log' ? '測試模式（不實際寄出）' : 'Gmail SMTP'], ['狀態', em.configured ? '已設定' : '未設定'], ['最近成功', em.last_ok_at ? fmt(em.last_ok_at, true) : '尚無']].map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+    $('#hbText').textContent = S.server.heartbeat_configured
+      ? '已設定 healthchecks.io：如果整套監控停止超過 5 分鐘，它會從外部寄信通知你。'
+      : '尚未設定。建議依照說明文件設定 healthchecks.io（免費），監控程式本身停止時才有人通知你。';
+  }
+  $('#v-settings').addEventListener('input', () => { settingsDirty = true; });
+
+  async function saveSettings(extra) {
+    const body = extra || {
+      price_drop_pct: $('#sDrop').value, alert_after_failures: $('#sAlert').value,
+      render_interval_min: $('#sRender').value, render_daily_cap: $('#sCap').value,
+      stores: [...document.querySelectorAll('[data-store]')].map((r) => ({
+        id: r.dataset.store,
+        default_interval_sec: r.querySelector('[data-k="default_interval_sec"]').value,
+        hunt_interval_sec: r.querySelector('[data-k="hunt_interval_sec"]').value,
+      })),
+    };
+    await api('/api/settings', { method: 'POST', body: JSON.stringify(body) });
+    settingsDirty = false;
+    await refresh();
+  }
+  $('#saveSettings').onclick = async () => { try { await saveSettings(); toast('設定已儲存'); } catch (e) { toast(e.message); } };
+  const setHunt = async (on) => { try { await saveSettings({ hunt_mode: on }); toast(on ? '搶購模式已開啟' : '搶購模式已關閉'); } catch (e) { toast(e.message); } };
+  $('#huntToggle').onchange = (e) => setHunt(e.target.checked);
+  $('#huntToggle2').onchange = (e) => setHunt(e.target.checked);
+  $('#pausedToggle').onchange = async (e) => { try { await saveSettings({ paused: e.target.checked }); toast(e.target.checked ? '監控已暫停' : '監控已恢復'); } catch (err) { toast(err.message); } };
+
+  $('#testEmailBtn').onclick = async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = '寄送中…';
+    try { await api('/api/test-email', { method: 'POST' }); toast('測試信已寄出，請檢查手機'); }
+    catch (err) { toast('寄送失敗：' + err.message); }
+    finally { b.disabled = false; b.textContent = '寄送測試信'; refresh(); }
+  };
+
+  $('#runAllBtn').onclick = async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = '檢查中…';
+    try { const r = await api('/api/run', { method: 'POST' }); toast(r.skipped || `已檢查 ${r.checked} 個商品`); }
+    catch (err) { toast(err.message); }
+    finally { b.disabled = false; b.textContent = '全部立即檢查'; refresh(); }
+  };
+
+  $('#plist').onclick = async (e) => {
+    const c = e.target.closest('[data-check]'), ed = e.target.closest('[data-edit]');
+    if (c) {
+      c.disabled = true; c.textContent = '檢查中…';
+      try { const r = await api(`/api/products/${c.dataset.check}/check`, { method: 'POST' }); toast(`${r.label}：${r.reason}`); }
+      catch (err) { toast(err.message); }
+      finally { refresh(); }
+    }
+    if (ed) openEditor(S.products.find((p) => p.id === Number(ed.dataset.edit)));
+  };
+
+  // ---------- Product editor ----------
+  const terms = (j) => { try { return JSON.parse(j).join(', '); } catch { return ''; } };
+  function openEditor(p) {
+    editing = p || null;
+    $('#pTitle').textContent = p ? '編輯商品' : '新增商品';
+    $('#fInputWrap').classList.toggle('hidden', !!p);
+    $('#fEnabledWrap').classList.toggle('hidden', !p);
+    $('#pDelete').classList.toggle('hidden', !p);
+    $('#fInput').value = ''; $('#fInput').required = !p;
+    $('#fName').value = p?.name || ''; $('#fModel').value = p?.model || ''; $('#fCat').value = p?.category || 'console';
+    $('#fBundle').value = p?.bundle_note || ''; $('#fMatch').value = p ? terms(p.match_terms) : '';
+    $('#fExclude').value = p ? terms(p.exclude_terms) : '二手, 福利品, 中古, 水貨, 日版, 港版';
+    $('#fMin').value = p?.price_min ?? ''; $('#fMax').value = p?.price_max ?? ''; $('#fRef').value = p?.reference_price ?? '';
+    $('#fInterval').value = p?.interval_sec ?? ''; $('#fListing').value = p?.listing_url || '';
+    $('#fPriority').value = p?.priority ?? 0; $('#fHunt').checked = p ? !!p.hunt_target : true; $('#fEnabled').checked = p ? !!p.enabled : true;
+    syncBundle();
+    $('#pDialog').showModal();
+  }
+  const syncBundle = () => $('#fBundleWrap').classList.toggle('hidden', $('#fCat').value !== 'bundle');
+  $('#fCat').onchange = syncBundle;
+  $('#addBtn').onclick = () => openEditor(null);
+  $('#pCancel').onclick = () => $('#pDialog').close();
+  $('#pForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = {
+      name: $('#fName').value, model: $('#fModel').value, category: $('#fCat').value, bundle_note: $('#fBundle').value,
+      match_terms: $('#fMatch').value, exclude_terms: $('#fExclude').value, price_min: $('#fMin').value, price_max: $('#fMax').value,
+      reference_price: $('#fRef').value, interval_sec: $('#fInterval').value, listing_url: $('#fListing').value,
+      priority: $('#fPriority').value, hunt_target: $('#fHunt').checked,
+    };
+    try {
+      if (editing) { body.enabled = $('#fEnabled').checked; await api(`/api/products/${editing.id}`, { method: 'PUT', body: JSON.stringify(body) }); toast('已儲存'); }
+      else { body.input = $('#fInput').value; await api('/api/products', { method: 'POST', body: JSON.stringify(body) }); toast('已加入監控，下一分鐘開始檢查'); }
+      $('#pDialog').close(); refresh();
+    } catch (err) { toast(err.message); }
+  };
+  $('#pDelete').onclick = async () => {
+    if (!editing || !confirm(`確定刪除「${editing.name}」以及它的歷史紀錄？`)) return;
+    try { await api(`/api/products/${editing.id}`, { method: 'DELETE' }); $('#pDialog').close(); toast('已刪除'); refresh(); } catch (err) { toast(err.message); }
+  };
+
+  // ---------- Loop ----------
+  async function refresh() {
+    try { S = await api('/api/state'); render(); } catch (e) { if (e.message !== '請先登入') console.warn(e); }
+  }
+  function start() {
+    $('#app').classList.remove('hidden');
+    refresh();
+    clearInterval(timer);
+    timer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  fetch('/api/state', { credentials: 'same-origin' }).then((r) => {
+    if (r.status === 401) showLogin(); else r.json().then((d) => { S = d; start(); });
+  }).catch(showLogin);
+})();
+</script>
+</body>
+</html>

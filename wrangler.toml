@@ -1,0 +1,51 @@
+# PS5 STOCK HUNTER — Cloudflare Worker 設定
+# 正式環境的 database_id 由 scripts/deploy.sh 在部署時自動填入，請勿手動修改。
+
+name = "ps5-stock-hunter"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# 每分鐘觸發一次監控（Cloudflare 免費方案支援的最短間隔）
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ps5-stock-hunter"
+database_id = "__D1_DATABASE_ID__"
+migrations_dir = "migrations"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+[vars]
+NOTIFY_TO = "s11013086@gmail.com"
+EMAIL_MODE = "smtp"
+
+[observability]
+enabled = true
+
+# ---------- 本機測試環境（npm run dev / test/e2e.sh 使用） ----------
+[env.test]
+[env.test.vars]
+NOTIFY_TO = "s11013086@gmail.com"
+EMAIL_MODE = "log"
+TEST_MODE = "1"
+MOMO_BASE = "http://127.0.0.1:9911/momo"
+PCHOME_BASE = "http://127.0.0.1:9911/pchome"
+BR_API_BASE = "http://127.0.0.1:9911/br"
+CF_ACCOUNT_ID = "test-account"
+CF_BR_TOKEN = "test-token"
+DASHBOARD_PASSWORD = "test-password"
+SESSION_SECRET = "test-session-secret"
+PUBLIC_URL = "http://127.0.0.1:8787"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "ps5-stock-hunter-test"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

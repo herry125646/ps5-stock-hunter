@@ -1,0 +1,76 @@
+import type { Env } from './types';
+import { runScheduled } from './engine';
+import { isAuthed, login, logout } from './auth';
+import {
+  checkProductNow, createProduct, deleteProduct, go, health, priceHistory, runNow, sendTestEmail, state,
+  updateProductApi, updateSettings,
+} from './api';
+import { setSetting } from './db';
+import dashboardHtml from './dashboard.html';
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
+
+async function route(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const method = req.method;
+
+  if (path === '/' || path === '/index.html') {
+    return new Response(dashboardHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
+  }
+  if (path === '/api/health') return health(env);
+  if (path === '/api/login' && method === 'POST') return login(req, env);
+  if (path === '/api/logout' && method === 'POST') return logout();
+
+  const goMatch = path.match(/^\/go\/(\d+)$/);
+  if (goMatch) return go(env, Number(goMatch[1]), url.searchParams.get('to') || 'web');
+
+  if (path.startsWith('/api/')) {
+    if (!(await isAuthed(req, env))) return Response.json({ error: '請先登入' }, { status: 401 });
+    // 記住正式網址，供 Email 連結使用（若部署時未設定 PUBLIC_URL）
+    if (!env.PUBLIC_URL && url.protocol === 'https:') await setSetting(env, 'public_url', url.origin);
+
+    if (path === '/api/state' && method === 'GET') return state(env);
+    if (path === '/api/price-history' && method === 'GET') return priceHistory(env, url);
+    if (path === '/api/products' && method === 'POST') return createProduct(env, req);
+    if (path === '/api/settings' && method === 'POST') return updateSettings(env, req);
+    if (path === '/api/test-email' && method === 'POST') return sendTestEmail(env);
+    if (path === '/api/run' && method === 'POST') return runNow(env);
+    const m = path.match(/^\/api\/products\/(\d+)(\/check)?$/);
+    if (m) {
+      const id = Number(m[1]);
+      if (m[2] && method === 'POST') return checkProductNow(env, id);
+      if (!m[2] && method === 'PUT') return updateProductApi(env, id, req);
+      if (!m[2] && method === 'DELETE') return deleteProduct(env, id);
+    }
+  }
+  return new Response('Not found', { status: 404 });
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    try {
+      return await route(req, await resolvePublicUrl(env));
+    } catch (e) {
+      console.error(e);
+      return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    }
+  },
+
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await runScheduled(await resolvePublicUrl(env));
+  },
+} satisfies ExportedHandler<Env>;
+
+async function resolvePublicUrl(env: Env): Promise<Env> {
+  if (env.PUBLIC_URL) return env;
+  try {
+    const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'public_url'`).first<{ value: string }>();
+    if (r?.value) return { ...env, PUBLIC_URL: r.value };
+  } catch { /* ignore */ }
+  return env;
+}

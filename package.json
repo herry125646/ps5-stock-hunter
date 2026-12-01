@@ -1,0 +1,21 @@
+{
+  "name": "ps5-stock-hunter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "台灣 PS5 Slim 24H 庫存監控與補貨通知系統（Cloudflare Workers + D1）",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --env test --test-scheduled",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "deploy": "bash scripts/deploy.sh"
+  },
+  "dependencies": {
+    "worker-mailer": "^1.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.169.1"
+  }
+}

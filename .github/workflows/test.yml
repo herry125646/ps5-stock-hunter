@@ -1,0 +1,25 @@
+name: 自動測試
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: 端對端測試（模擬商店 + 本機 Workers 執行環境）
+        run: |
+          python3 test/mock_shops.py 9911 &
+          npx wrangler d1 migrations apply ps5-stock-hunter-test --local --env test
+          npx wrangler dev --env test --local --test-scheduled --port 8787 --ip 127.0.0.1 > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do sleep 1; curl -s -o /dev/null http://127.0.0.1:8787/api/health && break; done
+          bash test/e2e.sh
