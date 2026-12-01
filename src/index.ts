@@ -46,6 +46,22 @@ async function route(req: Request, env: Env): Promise<Response> {
     }
   }
 
+  // 連線診斷：從「處理這個請求的 Cloudflare 機房」直接讀 momo，用來判斷 momo 是否只擋海外連線
+  if (path === '/api/diag/momo') {
+    const t = url.searchParams.get('t') || '';
+    if (!env.INGEST_TOKEN || t !== env.INGEST_TOKEN) return Response.json({ error: 'invalid token' }, { status: 401 });
+    const cf = (req as Request & { cf?: { colo?: string; country?: string } }).cf;
+    const r = await fetch('https://www.momoshop.com.tw/product/14882040', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'Accept-Language': 'zh-TW,zh;q=0.9' },
+    }).catch((e) => e as Error);
+    const out: Record<string, unknown> = { colo: cf?.colo, visitorCountry: cf?.country };
+    if (r instanceof Error) out.error = r.message;
+    else { const h = await r.text(); out.momoStatus = r.status; out.hasAvailability = h.includes('product:availability'); }
+    await setSetting(env, 'diag_colo_result', JSON.stringify({ ...out, at: Date.now() }));
+    const ok = out.momoStatus === 200;
+    return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:-apple-system,sans-serif;padding:24px;font-size:18px"><h2>${ok ? '✅ 這個機房可以讀到 momo' : '❌ 這個機房也被 momo 擋住'}</h2><p>機房：${out.colo ?? '?'}　HTTP：${out.momoStatus ?? out.error}</p><p>結果已回報，可以關閉此頁。</p></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+
   const goMatch = path.match(/^\/go\/(\d+)$/);
   if (goMatch) return go(env, Number(goMatch[1]), url.searchParams.get('to') || 'web');
 
