@@ -95,6 +95,14 @@ export function systemAlertEmail(store: Store, failures: number, lastError: stri
   return { subject, html: layout('監控異常', '#ff9500', inner), text: `${subject}\n最近錯誤：${lastError}` };
 }
 
+export function agentOfflineEmail(minutes: number, at: number): Email {
+  const subject = `【PS5 監控異常】家中電腦監控程式已離線 ${minutes} 分鐘`;
+  const inner = `<p style="font-size:15px;line-height:1.7">家中電腦已經 ${minutes} 分鐘沒有回報。可能是電腦關機、進入睡眠、Windows 更新後重新開機，或家裡網路中斷。</p>
+<p style="font-size:15px;line-height:1.7">這段期間 momo、燦坤、Yahoo、Acer <b>暫停監控</b>（不會當成缺貨）；PChome 改由雲端用分類頁繼續監控。電腦恢復後會自動接手，並寄出「已恢復」通知。</p>
+<table style="width:100%;font-size:15px">${row('偵測時間', esc(fmtTaipei(at)))}</table>`;
+  return { subject, html: layout('家中電腦監控程式離線', '#ff9500', inner), text: subject };
+}
+
 export function recoveredEmail(store: Store, at: number): Email {
   const subject = `【PS5 監控恢復】${store.name} 已恢復正常`;
   return { subject, html: layout('監控已恢復', '#34c759', `<p style="font-size:15px">${esc(store.name)} 已於 ${esc(fmtTaipei(at))} 恢復正常監控。</p>`), text: subject };

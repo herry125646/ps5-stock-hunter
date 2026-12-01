@@ -5,7 +5,8 @@ import { runCheck } from './monitors';
 import { parseMomo } from './monitors/momo';
 import { detectBlock } from './monitors/common';
 import { runDiagnostics } from './diag';
-import { enqueue, priceDropEmail, recoveredEmail, restockEmail, sendPending, systemAlertEmail } from './notify';
+import { agentOwns, agentRequired } from './agent';
+import { agentOfflineEmail, enqueue, priceDropEmail, recoveredEmail, restockEmail, sendPending, systemAlertEmail } from './notify';
 
 const LOCK_TTL_MS = 100_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -169,12 +170,12 @@ export async function runScheduled(env: Env, opts: { force?: boolean } = {}): Pr
 
     if (settings.paused !== '1') {
       const all = await getProducts(env);
-      const viaIngest = (p: Product) => isIngestProduct(p, settings);
-      // 外部回報（Google Apps Script）的商品：由 /api/ingest 更新；這裡只做「超過 5 分鐘沒回報」的看門狗
-      await ingestWatchdog(ctx, all.filter((p) => p.enabled && viaIngest(p)), stores, tally);
+      const viaAgent = (p: Product) => agentOwns(stores.get(p.store_id), settings, env);
+      // 只能由家中電腦監控的通路：雲端不抓取，只做「家中電腦超過 5 分鐘沒回報」的看門狗
+      await agentWatchdog(ctx, all.filter((p) => p.enabled && agentRequired(stores.get(p.store_id), env)), stores, tally);
       const products = all.filter((p) => {
         const s = stores.get(p.store_id);
-        return p.enabled && s?.enabled && !viaIngest(p) && (opts.force || p.next_check_at <= started + 5000);
+        return p.enabled && s?.enabled && !viaAgent(p) && (opts.force || p.next_check_at <= started + 5000);
       });
       products.sort((a, b) => (hunt ? b.hunt_target - a.hunt_target : 0) || b.priority - a.priority);
 
@@ -198,7 +199,7 @@ export async function runScheduled(env: Env, opts: { force?: boolean } = {}): Pr
         if (wait > 0 && wait < 30_000) await sleep(wait);
         const fresh = (await getProducts(env)).filter((p) => {
           const s = stores.get(p.store_id)!;
-          return p.enabled && p.hunt_target && p.store_id !== 'pchome' && !isIngestProduct(p, settings) && s.enabled && s.hunt_interval_sec <= 30;
+          return p.enabled && p.hunt_target && p.store_id !== 'pchome' && !agentOwns(s, settings, env) && s.enabled && s.hunt_interval_sec <= 30;
         });
         const ctx2: RunContext = { ...ctx, now: Date.now(), listingCache: new Map() };
         const r2 = await Promise.all(fresh.map((p) => checkOne(ctx2, p, stores.get(p.store_id)!, tally)));
@@ -247,10 +248,10 @@ export async function checkNow(env: Env, productId: number): Promise<CheckResult
   const p = (await getProducts(env)).find((x) => x.id === productId);
   if (!p) throw new Error('找不到商品');
   const store = stores.get(p.store_id)!;
-  if (isIngestProduct(p, settings)) {
+  if (agentOwns(store, settings, env)) {
     return {
-      status: p.status, reason: `此商品由 Google Apps Script 每分鐘檢查並回報（最近回報：${p.last_checked_at ? new Date(p.last_checked_at).toISOString() : '尚無'}）`,
-      confidence: 'high', source: 'html', price: p.current_price, restock: false,
+      status: p.status, confidence: 'high', source: 'html', price: p.current_price, restock: false,
+      reason: `此商品由家中電腦每分鐘檢查（最近一次：${p.last_checked_at ? Math.round((Date.now() - p.last_checked_at) / 1000) + ' 秒前' : '尚無'}）`,
     };
   }
   const ctx: RunContext = { env, now: Date.now(), settings, listingCache: new Map() };
@@ -260,6 +261,8 @@ export async function checkNow(env: Env, productId: number): Promise<CheckResult
   await sendPending(env);
   return { ...r, restock };
 }
+
+export const evaluateStoreAlertsPublic = (env: Env, settings: Record<string, string>) => evaluateStoreAlerts(env, settings);
 
 async function evaluateStoreAlerts(env: Env, settings: Record<string, string>): Promise<void> {
   const threshold = Number(settings.alert_after_failures || '5');
@@ -299,25 +302,41 @@ async function ping(env: Env, failed: boolean): Promise<void> {
 
 // ---------------- 外部回報（momo 經由 Google Apps Script） ----------------
 
-/** momo 封鎖 Cloudflare Workers 的連線（實測 HTTP 403），改由使用者 Google 帳號的 Apps Script 讀取後回報 */
-export function isIngestProduct(p: Product, settings: Record<string, string>): boolean {
-  return p.store_id === 'momo' && settings.momo_mode === 'ingest';
+const AGENT_STALE_MS = 5 * 60_000;
+
+/**
+ * 家中電腦超過 5 分鐘沒回報：只能靠它監控的商品標記為「無法讀取」（不會當成缺貨），
+ * 並只寄一封「家中電腦離線」通知（恢復時再寄一封），避免每個通路、每個商品各寄一封。
+ */
+async function agentWatchdog(ctx: RunContext, products: Product[], _stores: Map<string, Store>, _tally: Map<string, StoreTally>): Promise<void> {
+  const { env, settings } = ctx;
+  const now = Date.now();
+  const lastSeen = Number(settings.agent_last_seen || 0);
+  if (lastSeen && now - lastSeen < AGENT_STALE_MS) return;
+  const reason = lastSeen
+    ? `家中電腦監控程式已 ${Math.round((now - lastSeen) / 60000)} 分鐘沒有回報（電腦可能關機、睡眠或斷網）`
+    : '家中電腦監控程式尚未安裝';
+  const stmts: D1PreparedStatement[] = [];
+  for (const p of products) {
+    if (p.status !== 'SITE_ERROR') {
+      stmts.push(env.DB.prepare('INSERT INTO stock_history (product_id, from_status, to_status, reason, price, at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(p.id, p.status, 'SITE_ERROR', reason, p.current_price, now));
+    }
+    stmts.push(env.DB.prepare('UPDATE products SET status = ?, status_reason = ?, last_checked_at = ? WHERE id = ?').bind('SITE_ERROR', reason, now, p.id));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  if (lastSeen && settings.agent_alert_open !== '1') {
+    await enqueue(env, 'system_alert', null, `agent:${lastSeen}`, agentOfflineEmail(Math.round((now - lastSeen) / 60000), now), now);
+    await setSetting(env, 'agent_alert_open', '1');
+  }
 }
 
-const INGEST_STALE_MS = 5 * 60_000;
-
-async function ingestWatchdog(ctx: RunContext, products: Product[], stores: Map<string, Store>, tally: Map<string, StoreTally>): Promise<void> {
+/** 家中電腦重新回報時呼叫：寄「已恢復」 */
+export async function agentRecovered(env: Env, settings: Record<string, string>): Promise<void> {
+  if (settings.agent_alert_open !== '1') return;
   const now = Date.now();
-  for (const p of products) {
-    const lastOk = p.last_success_at ?? p.created_at;
-    if (now - lastOk < INGEST_STALE_MS) continue;
-    if (p.last_checked_at && now - p.last_checked_at < 55_000) continue;
-    const mins = Math.round((now - lastOk) / 60000);
-    await processResult(ctx, p, stores.get(p.store_id)!, {
-      status: 'SITE_ERROR', confidence: 'high', failure: 'transport', source: 'html',
-      reason: `Google Apps Script 已 ${mins} 分鐘沒有回報 momo 檢查結果（請確認 Apps Script 觸發器仍在執行）`,
-    }, 0, tally);
-  }
+  await enqueue(env, 'system_recovered', null, `agent-rec:${now}`, recoveredEmail({ name: '家中電腦監控程式', id: 'agent' } as Store, now), now);
+  await setSetting(env, 'agent_alert_open', '0');
 }
 
 export interface IngestItem { id: string; status?: number; head?: string; soldOut?: boolean; error?: string }

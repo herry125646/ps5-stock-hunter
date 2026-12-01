@@ -16,6 +16,7 @@ export interface Env {
   HEALTHCHECK_PING_URL?: string;
   // 外部回報（Google Apps Script → /api/ingest）
   INGEST_TOKEN?: string;
+  MOMO_CLOUD?: string; // 測試用：雲端直接讀 momo
   // Cloudflare Browser Run（PChome 商品頁渲染）
   CF_ACCOUNT_ID?: string;
   CF_BR_TOKEN?: string;

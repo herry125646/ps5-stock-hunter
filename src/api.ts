@@ -92,6 +92,11 @@ export async function state(env: Env): Promise<Response> {
         cap: Number(settings.render_daily_cap || 90),
       },
       heartbeat_configured: !!env.HEALTHCHECK_PING_URL,
+      agent: (() => {
+        const info = settings.agent_info ? JSON.parse(settings.agent_info) : null;
+        const last = Number(settings.agent_last_seen || 0) || null;
+        return { last_seen: last, online: !!last && now - last < 180_000, version: info?.version ?? null, host: info?.host ?? null, cycle_ms: info?.cycle_ms ?? null };
+      })(),
       email: {
         configured: (env.EMAIL_MODE || 'smtp') === 'log' || !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD),
         mode: env.EMAIL_MODE || 'smtp',

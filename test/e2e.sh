@@ -26,6 +26,10 @@ total_notifs() { st | jq -r '.notifications | length'; }
 curl -s -c "$J" -X POST "$B/api/login" -d '{"password":"test-password"}' > /dev/null
 check "登入後可讀取儀表板 API" "$(curl -s -o /dev/null -w '%{http_code}' -b "$J" "$B/api/state")" "200"
 check "未登入不可讀取 API" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/state")" "401"
+# 這組測試只涵蓋雲端監控的 5 個原始商品；家中電腦通路另由 test/agent_e2e.sh 測試
+for id in $(st | jq -r '.products[] | select((.store_id|IN("tk3c","yahoo","acer")) or .external_id=="DGBJG9-1900JOIZX") | .id'); do
+  curl -s -b "$J" -X PUT "$B/api/products/$id" -d '{"enabled":false}' > /dev/null
+done
 
 echo "▶ 1. 基準：全部缺貨"
 ctl "momo:14881502=out&momo:14882040=out&pchome:DGBJG9-1900K6UX3=out&pchome:DGBJG9-1900KBPTW=out&br=ok"

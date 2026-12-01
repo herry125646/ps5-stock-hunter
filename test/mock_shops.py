@@ -16,6 +16,8 @@ STATE = {
     "pchome:DGBJG9-1900KBPTW": "out",   # in / out
     "pchome:DGBJG9-1900KFREG": "out",
     "pchome:DGBJG9-1900K6UX3": "out",
+    "pchome:DGBJG9-1900JOIZX": "out",
+    "generic": "out",
     "br": "ok",               # ok / quota
     "momo_price:14881502": "20180",
     "momo_price:14882040": "18180",
@@ -30,6 +32,7 @@ PCHOME = {
     "DGBJG9-1900KBPTW": ("PS5 Slim 光碟版 輕薄型主機", "CFI-2118A01", 20180),
     "DGBJG9-1900KFREG": ("PS5 遊戲主機 (光碟版)", "CFI-2118A01", 20180),
     "DGBJG9-1900K6UX3": ("PS5 遊戲主機 (數位版)", "CFI-2118B01", 18180),
+    "DGBJG9-1900JOIZX": ("PS5 遊戲主機 (光碟版)", "CFI-2118A01", 19989),
 }
 
 
@@ -110,8 +113,26 @@ class H(BaseHTTPRequestHandler):
                 return self.send(502, "Bad gateway")
             return self.send(200, pchome_listing())
         if u.path.startswith("/pchome/prod/"):
-            # 原始 HTML 永遠顯示「加入購物車」—— 真實網站就是如此，系統不得依此判斷
-            return self.send(200, "<html><body><h1>PS5</h1>加入購物車 立即購買</body></html>")
+            # 模擬真實 PChome：原始 HTML 永遠是「加入購物車」，JavaScript 載入庫存後才換成「有貨通知我」
+            pid = u.path.rsplit("/", 1)[1]
+            name, model, price = PCHOME.get(pid, ("PS5", "CFI-2118A01", 20180))
+            return self.send(200, f"""<html><head><title>{name} - PChome 24h購物</title></head><body>
+<h1>{name}</h1><div class="price">${price:,}</div><p>{'商品說明 ' * 60}</p><p>型號：{model}</p>
+<div id="btns"><button>加入購物車</button><button>立即購買</button></div>
+<script>setTimeout(function(){{fetch('/stock/{pid}').then(r=>r.text()).then(s=>{{if(s!=='in')document.getElementById('btns').innerHTML='<button>有貨通知我</button>';}});}},600);</script>
+<footer>{'推薦商品 加入購物車 ' * 5}</footer></body></html>""")
+        if u.path.startswith("/stock/"):
+            return self.send(200, STATE.get("pchome:" + u.path.rsplit("/", 1)[1], "out"), "text/plain")
+        if u.path == "/generic":
+            target = parse_qs(u.query).get("u", [""])[0]
+            s = STATE.get("generic", "out")
+            btn = '<button class="btn">加入購物車</button>' if s == "in" else '<span class="tag">售完</span>'
+            avail = "https://schema.org/InStock" if s == "in" else "https://schema.org/OutOfStock"
+            name = "PlayStation 5 光碟版主機 (1TB) CFI-2118A01" if ("tk3c" in target or "光碟" in target) else "PlayStation 5 數位版主機 CFI-2118B01 PS5"
+            price = 31980 if "yahoo" in target and "光碟" in target else (28980 if "yahoo" in target else (17989 if "acer" in target else 20180))
+            ld = '{"@context":"https://schema.org","@type":"Product","name":"%s","offers":{"@type":"Offer","price":"%d","availability":"%s"}}' % (name, price, avail)
+            return self.send(200, f"""<html><head><title>{name}</title><script type="application/ld+json">{ld}</script></head>
+<body><h1>{name}</h1><div>NT${price:,}</div><p>{'說明 ' * 120}</p>{btn}</body></html>""")
         return self.send(404, "not found")
 
     def do_POST(self):

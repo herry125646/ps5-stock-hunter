@@ -22,7 +22,7 @@ migrations_dir = "migrations"
 
 [[rules]]
 type = "Text"
-globs = ["**/*.html", "**/*.sql"]
+globs = ["**/*.html", "**/*.sql", "**/*.txt"]
 fallthrough = true
 
 [vars]
@@ -47,6 +47,7 @@ CF_BR_TOKEN = "test-token"
 DASHBOARD_PASSWORD = "test-password"
 SESSION_SECRET = "test-session-secret"
 PUBLIC_URL = "http://127.0.0.1:8787"
+MOMO_CLOUD = "1"
 
 [[env.test.d1_databases]]
 binding = "DB"

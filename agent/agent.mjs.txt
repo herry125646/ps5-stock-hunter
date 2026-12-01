@@ -1,0 +1,181 @@
+// PS5 STOCK HUNTER — 家中電腦監控程式
+// 用一般家用網路、真實瀏覽器讀取各購物網站商品頁，把「看到的內容」回報給雲端判斷。
+// 判斷規則在雲端；這支程式只負責讀頁面。雲端有新版本時會自動更新並重新啟動。
+import { readFileSync, writeFileSync, appendFileSync, statSync, renameSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { hostname } from 'node:os';
+
+const VERSION = '1.0.0';
+const DIR = dirname(fileURLToPath(import.meta.url));
+const CONFIG = JSON.parse(readFileSync(join(DIR, 'config.json'), 'utf8'));
+const BASE = CONFIG.url.replace(/\/$/, '');
+const HEADERS = { 'X-Ingest-Token': CONFIG.token, 'Content-Type': 'application/json' };
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const LOG = join(DIR, 'agent.log');
+
+function log(...args) {
+  const line = `[${new Date().toLocaleString('zh-TW', { hour12: false })}] ${args.join(' ')}\n`;
+  process.stdout.write(line);
+  try {
+    if (statSync(LOG, { throwIfNoEntry: false })?.size > 2_000_000) renameSync(LOG, LOG + '.old');
+    appendFileSync(LOG, line);
+  } catch { /* ignore */ }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(path, body) {
+  const res = await fetch(BASE + path, {
+    method: body ? 'POST' : 'GET', headers: HEADERS, body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) throw new Error(`${path} HTTP ${res.status}`);
+  return res.json();
+}
+
+// ---------------- 讀取方式一：一般 HTTP（momo 商品頁的庫存欄位在 <head>） ----------------
+async function fetchHtml(t) {
+  const started = Date.now();
+  try {
+    const res = await fetch(t.url, {
+      headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'zh-TW,zh;q=0.9' },
+      redirect: 'follow', signal: AbortSignal.timeout(20_000),
+    });
+    const html = await res.text();
+    if (res.status === 403) return null; // 改用瀏覽器再試一次
+    const end = html.indexOf('</head>');
+    return {
+      id: t.id, mode: 'html', url: t.url, finalUrl: res.url, status: res.status, ms: Date.now() - started,
+      head: html.slice(0, end > 0 ? end + 7 : 20000), soldOut: html.includes('售完補貨中'),
+    };
+  } catch (e) {
+    return { id: t.id, mode: 'html', url: t.url, error: String(e?.message || e), ms: Date.now() - started };
+  }
+}
+
+// ---------------- 讀取方式二：真實瀏覽器（需要 JavaScript 的網站） ----------------
+let browser = null;
+let context = null;
+
+async function getContext() {
+  if (context) return context;
+  const { chromium } = await import('playwright');
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PSH_CHROME || undefined });
+  browser.on('disconnected', () => { browser = null; context = null; });
+  context = await browser.newContext({
+    userAgent: UA, locale: 'zh-TW', timezoneId: 'Asia/Taipei', viewport: { width: 1280, height: 900 },
+  });
+  // 不載入圖片、影片、字型，節省流量與時間
+  await context.route('**/*', (route) => {
+    const type = route.request().resourceType();
+    return ['image', 'media', 'font'].includes(type) ? route.abort() : route.continue();
+  });
+  return context;
+}
+
+async function resetBrowser() {
+  try { await browser?.close(); } catch { /* ignore */ }
+  browser = null; context = null;
+}
+
+function extract() {
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+  };
+  const buttons = [...document.querySelectorAll('button, a, input[type=submit], input[type=button], [role=button]')]
+    .filter(visible)
+    .map((el) => ({
+      t: (el.innerText || el.value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 30),
+      d: !!(el.disabled || el.getAttribute('aria-disabled') === 'true' || /(^|\s|-)disabled?(\s|$)/i.test(el.className || '')),
+      y: Math.round(el.getBoundingClientRect().top + window.scrollY),
+    }))
+    .filter((b) => b.t && b.t.length <= 20)
+    .slice(0, 400);
+  const meta = (k) => document.querySelector(`meta[property="${k}"], meta[name="${k}"], meta[itemprop="${k}"]`)?.getAttribute('content') || null;
+  return {
+    title: document.title,
+    h1: document.querySelector('h1')?.innerText?.trim() || null,
+    text: (document.body?.innerText || '').replace(/[ \t]+/g, ' ').slice(0, 20000),
+    buttons,
+    jsonld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => (s.textContent || '').slice(0, 20000)),
+    meta: { availability: meta('product:availability') || meta('availability'), price: meta('product:price:amount') || meta('price'), ogTitle: meta('og:title'), ogImage: meta('og:image') },
+  };
+}
+
+async function render(t, wantHead = false) {
+  const started = Date.now();
+  let page;
+  try {
+    const ctx = await getContext();
+    page = await ctx.newPage();
+    const res = await page.goto(t.url, { waitUntil: 'domcontentloaded', timeout: 35_000 });
+    await page.waitForLoadState('networkidle', { timeout: 12_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const data = await page.evaluate(extract);
+    const out = { id: t.id, mode: 'render', url: t.url, finalUrl: page.url(), status: res?.status() ?? 0, ms: Date.now() - started, ...data };
+    if (wantHead) {
+      const html = await page.content();
+      const end = html.indexOf('</head>');
+      out.mode = 'html';
+      out.head = html.slice(0, end > 0 ? end + 7 : 20000);
+      out.soldOut = html.includes('售完補貨中');
+    }
+    return out;
+  } catch (e) {
+    if (/Target closed|browser has been closed|crashed/i.test(String(e))) await resetBrowser();
+    return { id: t.id, mode: 'render', url: t.url, error: String(e?.message || e).slice(0, 300), ms: Date.now() - started };
+  } finally {
+    try { await page?.close(); } catch { /* ignore */ }
+  }
+}
+
+// ---------------- 自動更新 ----------------
+async function selfUpdate(remoteVersion) {
+  if (!remoteVersion || remoteVersion === VERSION || remoteVersion === 'unknown') return false;
+  log(`發現新版本 ${remoteVersion}（目前 ${VERSION}），下載更新…`);
+  const res = await fetch(`${BASE}/agent/agent.mjs?t=${encodeURIComponent(CONFIG.token)}`, { signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) { log('更新下載失敗', res.status); return false; }
+  const code = await res.text();
+  if (!code.includes("const VERSION = '")) { log('更新內容不正確，略過'); return false; }
+  writeFileSync(join(DIR, 'agent.mjs'), code);
+  log('更新完成，重新啟動');
+  return true;
+}
+
+// ---------------- 主迴圈 ----------------
+async function cycle() {
+  const started = Date.now();
+  const plan = await api('/api/agent/targets');
+  if (await selfUpdate(plan.version)) { await resetBrowser(); process.exit(0); }
+  const results = [];
+  const htmlTargets = plan.targets.filter((t) => t.mode === 'html');
+  const renderTargets = plan.targets.filter((t) => t.mode !== 'html');
+  const htmlResults = await Promise.all(htmlTargets.map(fetchHtml));
+  for (let i = 0; i < htmlTargets.length; i++) {
+    results.push(htmlResults[i] ?? await render(htmlTargets[i], true)); // 被擋時改用瀏覽器
+  }
+  for (const t of renderTargets) results.push(await render(t));
+  const r = await api('/api/agent/report', { agent: { version: VERSION, host: hostname(), cycle_ms: Date.now() - started }, results });
+  const ok = results.filter((x) => !x.error).length;
+  log(`完成 ${results.length} 個商品（成功 ${ok}）${r.restocks ? `，偵測到 ${r.restocks} 個補貨！` : ''} 耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
+  return (plan.interval_sec || 60) * 1000 - (Date.now() - started);
+}
+
+log(`PS5 STOCK HUNTER 家中監控程式 v${VERSION} 啟動，回報到 ${BASE}`);
+let failures = 0;
+while (true) {
+  let wait = 60_000;
+  try {
+    wait = await cycle();
+    failures = 0;
+  } catch (e) {
+    failures++;
+    log('本輪失敗：', String(e?.message || e));
+    wait = Math.min(300_000, 15_000 * failures);
+    if (failures % 5 === 0) await resetBrowser();
+  }
+  await sleep(Math.max(3_000, wait));
+}

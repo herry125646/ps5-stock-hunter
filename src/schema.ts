@@ -1,6 +1,7 @@
 import type { Env } from './types';
 import initSql from '../migrations/0001_init.sql';
 import seedSql from '../migrations/0002_seed.sql';
+import moreStoresSql from '../migrations/0003_more_stores.sql';
 
 /**
  * 自動建立資料表與初始資料（Worker 啟動時執行一次）。
@@ -27,6 +28,12 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (!seeded) {
     await env.DB.batch(statements(seedSql).map((s) => env.DB.prepare(s)));
     await env.DB.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seeded', '1')`).run();
+  }
+  // 之後新增的初始資料：依版本只執行一次
+  const ver = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'seed_version'`).first<{ value: string }>();
+  if (Number(ver?.value || 2) < 3) {
+    await env.DB.batch(statements(moreStoresSql).map((s) => env.DB.prepare(s)));
+    await env.DB.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_version', '3')`).run();
   }
   ready = true;
 }

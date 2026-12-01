@@ -467,7 +467,9 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
     if (S.engine === 'stalled') out.push(['red', '監控引擎超過 3 分鐘沒有執行，最近一次：' + ago(S.server.last_run_ok_at)]);
     const alerts = S.stores.filter((s) => s.alert_open);
     if (alerts.length) out.push(['orange', alerts.map((s) => s.name).join('、') + ' 目前監控異常，系統持續重試中（不會當成缺貨）。']);
-    if (!S.server.browser_run.configured) out.push(['orange', 'PChome 瀏覽器確認尚未設定，PChome 只能依分類頁判斷。']);
+    const ag = S.server.agent;
+    if (!ag.last_seen) out.push(['orange', '家中電腦監控程式尚未安裝：momo、燦坤、Yahoo、Acer 目前無法監控。']);
+    else if (!ag.online) out.push(['red', `家中電腦監控程式已離線（最後回報 ${ago(ag.last_seen)}），請確認電腦有開機、沒有睡眠、網路正常。`]);
     $('#banners').innerHTML = out.map(([c, t]) => `<div class="banner ${c === 'red' ? 'red' : ''}">${esc(t)}</div>`).join('');
   }
 
@@ -621,8 +623,10 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
       card('Email 發送', emailColor, em.configured ? (em.mode === 'log' ? '測試模式' : 'Gmail SMTP') : '未設定', [
         ['收件人', em.to], ['最近成功', em.last_ok_at ? fmt(em.last_ok_at, true) : '尚無'], ['最近失敗', em.last_error_at ? `${fmt(em.last_error_at)} ${em.last_error}` : '無'],
       ]),
-      card('PChome 瀏覽器確認', srv.browser_run.configured ? 'green' : 'orange', srv.browser_run.configured ? `今日 ${srv.browser_run.today} / ${srv.browser_run.cap} 次` : '未設定', [
-        ['外部心跳', srv.heartbeat_configured ? '已設定（healthchecks.io）' : '未設定'],
+      card('家中電腦監控程式', srv.agent.online ? 'green' : srv.agent.last_seen ? 'red' : 'gray', srv.agent.online ? '運作中' : srv.agent.last_seen ? '離線' : '尚未安裝', [
+        ['最近回報', srv.agent.last_seen ? ago(srv.agent.last_seen) : '—'], ['電腦名稱', srv.agent.host || '—'],
+        ['每輪耗時', srv.agent.cycle_ms ? Math.round(srv.agent.cycle_ms / 1000) + ' 秒' : '—'], ['程式版本', srv.agent.version || '—'],
+        ['外部心跳', srv.heartbeat_configured ? '已設定' : '未設定'],
       ]),
     ].join('');
     $('#storeTable').innerHTML = `<thead><tr><th>通路</th><th>連線狀態</th><th>監控模組</th><th class="r">24h 成功率</th><th class="r">24h 檢查</th><th>最近成功</th><th>連續失敗</th><th>最近錯誤</th></tr></thead><tbody>${S.stores.map((s) => {

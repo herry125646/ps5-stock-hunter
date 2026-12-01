@@ -1,0 +1,125 @@
+# PS5 STOCK HUNTER — 家中電腦監控程式安裝（Windows）
+# 請在「以系統管理員身分執行」的 PowerShell 中執行。可重複執行（會自動更新）。
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+$Base  = '__WORKER_URL__'
+$Token = '__TOKEN__'
+$Dir   = 'C:\PS5StockHunter'
+$Task  = 'PS5StockHunter'
+$Utf8  = New-Object System.Text.UTF8Encoding $false
+
+function Step($msg) { Write-Host ''; Write-Host "▶ $msg" -ForegroundColor Cyan }
+function Ok($msg)   { Write-Host "  ✓ $msg" -ForegroundColor Green }
+function Fail($msg) { Write-Host ''; Write-Host "✗ $msg" -ForegroundColor Red; throw $msg }
+
+Write-Host '==============================================' -ForegroundColor Yellow
+Write-Host ' PS5 STOCK HUNTER 家中電腦監控程式 安裝' -ForegroundColor Yellow
+Write-Host '==============================================' -ForegroundColor Yellow
+
+# 1. 系統管理員權限
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { Fail '請關閉這個視窗，在開始選單搜尋 PowerShell → 按右鍵「以系統管理員身分執行」，再貼上安裝指令一次。' }
+Ok '已取得系統管理員權限'
+
+# 2. Node.js
+Step '檢查 Node.js'
+function Find-Node {
+  $cmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  foreach ($p in @("$env:ProgramFiles\nodejs\node.exe", "${env:ProgramFiles(x86)}\nodejs\node.exe")) { if (Test-Path $p) { return $p } }
+  return $null
+}
+$Node = Find-Node
+if (-not $Node) {
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    Write-Host '  安裝 Node.js（約 1～2 分鐘）…'
+    winget install -e --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements | Out-Host
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    $Node = Find-Node
+  }
+  if (-not $Node) { Fail '無法自動安裝 Node.js。請到 https://nodejs.org 下載「LTS」版本安裝，完成後重新執行安裝指令。' }
+}
+$Npm = Join-Path (Split-Path $Node) 'npm.cmd'
+Ok "Node.js：$(& $Node --version)"
+
+# 3. 停止舊版本
+Step '準備安裝資料夾'
+try { Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue } catch {}
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -like '*PS5StockHunter*' -or $_.CommandLine -like '*agent.mjs*' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+Ok $Dir
+
+# 4. 下載監控程式
+Step '下載監控程式'
+$wc = New-Object Net.WebClient
+$wc.Encoding = [Text.Encoding]::UTF8
+$code = $wc.DownloadString("$Base/agent/agent.mjs?t=$Token")
+if ($code -notmatch "const VERSION = '") { Fail '下載的程式內容不正確，請稍後再試。' }
+[IO.File]::WriteAllText("$Dir\agent.mjs", $code, $Utf8)
+[IO.File]::WriteAllText("$Dir\config.json", (@{ url = $Base; token = $Token } | ConvertTo-Json), $Utf8)
+[IO.File]::WriteAllText("$Dir\package.json", '{ "name": "ps5-stock-hunter-agent", "private": true, "type": "module" }', $Utf8)
+Ok '監控程式已下載'
+
+# 5. 安裝瀏覽器元件（Playwright + Chromium，約 150MB）
+Step '安裝瀏覽器元件（約 2～5 分鐘，請稍候）'
+$env:PLAYWRIGHT_BROWSERS_PATH = "$Dir\browsers"
+Push-Location $Dir
+& $Npm install playwright@1 --no-audit --no-fund --loglevel=error | Out-Host
+if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Playwright 安裝失敗，請確認網路後重試。' }
+& $Node "$Dir\node_modules\playwright\cli.js" install chromium | Out-Host
+if ($LASTEXITCODE -ne 0) { Pop-Location; Fail 'Chromium 下載失敗，請確認網路後重試。' }
+Pop-Location
+Ok '瀏覽器元件安裝完成'
+
+# 6. 啟動腳本（程式結束或更新後自動重啟）
+$run = @"
+@echo off
+set PLAYWRIGHT_BROWSERS_PATH=$Dir\browsers
+cd /d $Dir
+:loop
+"$Node" agent.mjs > nul 2>> error.log
+timeout /t 5 /nobreak > nul
+goto loop
+"@
+[IO.File]::WriteAllText("$Dir\run.cmd", $run, (New-Object System.Text.ASCIIEncoding))
+
+# 7. 開機自動執行（不需登入也會執行）
+Step '設定開機自動執行'
+$action    = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$Dir\run.cmd`"" -WorkingDirectory $Dir
+$trigger   = New-ScheduledTaskTrigger -AtStartup
+$settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+               -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+Start-ScheduledTask -TaskName $Task
+Ok '已設定開機自動執行，並已啟動'
+
+# 8. 插電時不睡眠
+Step '設定電腦插電時不睡眠'
+powercfg /change standby-timeout-ac 0 | Out-Null
+powercfg /change hibernate-timeout-ac 0 | Out-Null
+Ok '插電時不會自動睡眠（螢幕仍可自動關閉）'
+
+# 9. 確認第一次回報
+Step '等待第一次回報（最多 3 分鐘）'
+$ok = $false
+for ($i = 0; $i -lt 36; $i++) {
+  Start-Sleep -Seconds 5
+  if (Test-Path "$Dir\agent.log") {
+    $last = Get-Content "$Dir\agent.log" -Tail 1 -Encoding UTF8
+    if ($last -match '完成') { $ok = $true; Write-Host "  $last"; break }
+    if ($last -match '失敗') { Write-Host "  $last" -ForegroundColor Yellow }
+  }
+}
+Write-Host ''
+if ($ok) {
+  Write-Host '==============================================' -ForegroundColor Green
+  Write-Host ' 安裝完成！監控程式已在背景執行。' -ForegroundColor Green
+  Write-Host ' 可以關閉這個視窗。電腦重新開機後也會自動執行。' -ForegroundColor Green
+  Write-Host '==============================================' -ForegroundColor Green
+} else {
+  Write-Host '程式已啟動，但 3 分鐘內尚未看到成功回報。' -ForegroundColor Yellow
+  Write-Host "請把 $Dir\agent.log 與 error.log 的內容拍照給 Claude。" -ForegroundColor Yellow
+}

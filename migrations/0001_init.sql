@@ -124,3 +124,10 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- 家中電腦回報的最近一次證據（每個商品一筆，供除錯與調整判斷規則）
+CREATE TABLE IF NOT EXISTS evidence (
+  product_id INTEGER PRIMARY KEY,
+  at         INTEGER NOT NULL,
+  data       TEXT NOT NULL
+);

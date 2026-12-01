@@ -8,6 +8,7 @@ import {
 import { setSetting } from './db';
 import dashboardHtml from './dashboard.html';
 import { ensureSchema } from './schema';
+import { agentReport, agentTargets, serveAgentFile } from './agent';
 import { ingestMomo, type IngestItem } from './engine';
 import { getProducts } from './db';
 
@@ -28,6 +29,11 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === '/api/health') return health(env);
   if (path === '/api/login' && method === 'POST') return login(req, env);
   if (path === '/api/logout' && method === 'POST') return logout();
+
+  // 家中電腦監控程式
+  if (path === '/agent/install.ps1' || path === '/agent/agent.mjs') return serveAgentFile(req, env, path.slice(7));
+  if (path === '/api/agent/targets') return agentTargets(req, env);
+  if (path === '/api/agent/report' && method === 'POST') return agentReport(req, env);
 
   // Google Apps Script 回報入口（以 INGEST_TOKEN 驗證，不需登入）
   if (path === '/api/ingest' || path === '/api/ingest/targets') {
