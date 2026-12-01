@@ -143,6 +143,10 @@ export function analyzeRenderedEvidence(p: Product, ev: Evidence): CheckResult {
   if (ev.status === 404 || /查無此商品|商品已下架|找不到此商品|頁面不存在|商品不存在/.test(text.slice(0, 3000))) {
     return { ...base, status: 'NOT_FOUND', reason: '商品頁不存在或已下架', confidence: 'high', failure: 'soft' };
   }
+  if (/login|signin|member\/login/i.test(ev.finalUrl || '') || /會員登入|請先登入/.test(ev.title || '')) {
+    // 網站要求登入才能看商品頁（例如會員限定販售）：記錄狀態，不嘗試登入或繞過
+    return { ...base, status: 'BLOCKED', reason: '商品頁被導向會員登入頁（可能是會員限定販售，需登入才能查看庫存）', confidence: 'high' };
+  }
   const block = detectBlock(ev.status ?? 200, `${ev.title ?? ''} ${text.slice(0, 5000)}`);
   if (block) return { ...base, status: 'BLOCKED', reason: block, confidence: 'high', failure: 'blocked' };
   if ((ev.status ?? 200) >= 500) return { ...base, status: 'SITE_ERROR', reason: `網站回應 HTTP ${ev.status}`, confidence: 'high', failure: 'transport' };
