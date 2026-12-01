@@ -8,6 +8,8 @@ import {
 import { setSetting } from './db';
 import dashboardHtml from './dashboard.html';
 import { ensureSchema } from './schema';
+import { ingestMomo, type IngestItem } from './engine';
+import { getProducts } from './db';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -26,6 +28,23 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (path === '/api/health') return health(env);
   if (path === '/api/login' && method === 'POST') return login(req, env);
   if (path === '/api/logout' && method === 'POST') return logout();
+
+  // Google Apps Script 回報入口（以 INGEST_TOKEN 驗證，不需登入）
+  if (path === '/api/ingest' || path === '/api/ingest/targets') {
+    const token = req.headers.get('X-Ingest-Token') || '';
+    if (!env.INGEST_TOKEN || token.length !== env.INGEST_TOKEN.length || token !== env.INGEST_TOKEN) {
+      return Response.json({ error: 'invalid token' }, { status: 401 });
+    }
+    if (path === '/api/ingest/targets') {
+      const ids = (await getProducts(env)).filter((p) => p.store_id === 'momo' && p.enabled).map((p) => p.external_id);
+      return Response.json({ ids });
+    }
+    if (method === 'POST') {
+      const body = await req.json<{ results?: IngestItem[] }>().catch(() => ({} as { results?: IngestItem[] }));
+      const r = await ingestMomo(env, Array.isArray(body.results) ? body.results.slice(0, 50) : []);
+      return Response.json({ ok: true, ...r });
+    }
+  }
 
   const goMatch = path.match(/^\/go\/(\d+)$/);
   if (goMatch) return go(env, Number(goMatch[1]), url.searchParams.get('to') || 'web');
@@ -73,7 +92,7 @@ export default {
  * 補齊設定：Cloudflare Secrets 優先；若未設定，改讀 D1 settings 內的 cfg_* 值
  * （由管理者直接寫入資料庫，永遠不會經由 API 回傳給前端）。
  */
-const CONFIG_KEYS = ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'DASHBOARD_PASSWORD', 'CF_BR_TOKEN', 'HEALTHCHECK_PING_URL'] as const;
+const CONFIG_KEYS = ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'DASHBOARD_PASSWORD', 'CF_BR_TOKEN', 'HEALTHCHECK_PING_URL', 'INGEST_TOKEN'] as const;
 
 async function resolveEnv(env: Env): Promise<Env> {
   const merged: Env = { ...env };

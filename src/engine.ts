@@ -2,6 +2,8 @@ import type { CheckResult, Env, Product, RunContext, Status, Store } from './typ
 import { getProducts, getSettings, getStores, productUpdateStmt, setSetting } from './db';
 import { BUYABLE, STATUS_LABEL, isIndeterminate } from './status';
 import { runCheck } from './monitors';
+import { parseMomo } from './monitors/momo';
+import { detectBlock } from './monitors/common';
 import { runDiagnostics } from './diag';
 import { enqueue, priceDropEmail, recoveredEmail, restockEmail, sendPending, systemAlertEmail } from './notify';
 
@@ -166,9 +168,13 @@ export async function runScheduled(env: Env, opts: { force?: boolean } = {}): Pr
     const tally = new Map<string, StoreTally>();
 
     if (settings.paused !== '1') {
-      const products = (await getProducts(env)).filter((p) => {
+      const all = await getProducts(env);
+      const viaIngest = (p: Product) => isIngestProduct(p, settings);
+      // 外部回報（Google Apps Script）的商品：由 /api/ingest 更新；這裡只做「超過 5 分鐘沒回報」的看門狗
+      await ingestWatchdog(ctx, all.filter((p) => p.enabled && viaIngest(p)), stores, tally);
+      const products = all.filter((p) => {
         const s = stores.get(p.store_id);
-        return p.enabled && s?.enabled && (opts.force || p.next_check_at <= started + 5000);
+        return p.enabled && s?.enabled && !viaIngest(p) && (opts.force || p.next_check_at <= started + 5000);
       });
       products.sort((a, b) => (hunt ? b.hunt_target - a.hunt_target : 0) || b.priority - a.priority);
 
@@ -192,7 +198,7 @@ export async function runScheduled(env: Env, opts: { force?: boolean } = {}): Pr
         if (wait > 0 && wait < 30_000) await sleep(wait);
         const fresh = (await getProducts(env)).filter((p) => {
           const s = stores.get(p.store_id)!;
-          return p.enabled && p.hunt_target && p.store_id !== 'pchome' && s.enabled && s.hunt_interval_sec <= 30;
+          return p.enabled && p.hunt_target && p.store_id !== 'pchome' && !isIngestProduct(p, settings) && s.enabled && s.hunt_interval_sec <= 30;
         });
         const ctx2: RunContext = { ...ctx, now: Date.now(), listingCache: new Map() };
         const r2 = await Promise.all(fresh.map((p) => checkOne(ctx2, p, stores.get(p.store_id)!, tally)));
@@ -241,6 +247,12 @@ export async function checkNow(env: Env, productId: number): Promise<CheckResult
   const p = (await getProducts(env)).find((x) => x.id === productId);
   if (!p) throw new Error('找不到商品');
   const store = stores.get(p.store_id)!;
+  if (isIngestProduct(p, settings)) {
+    return {
+      status: p.status, reason: `此商品由 Google Apps Script 每分鐘檢查並回報（最近回報：${p.last_checked_at ? new Date(p.last_checked_at).toISOString() : '尚無'}）`,
+      confidence: 'high', source: 'html', price: p.current_price, restock: false,
+    };
+  }
   const ctx: RunContext = { env, now: Date.now(), settings, listingCache: new Map() };
   const started = Date.now();
   const r = await runCheck(p, store, ctx, { forceRender: true });
@@ -283,4 +295,71 @@ async function ping(env: Env, failed: boolean): Promise<void> {
   try {
     await fetch(env.HEALTHCHECK_PING_URL.replace(/\/$/, '') + (failed ? '/fail' : ''), { signal: AbortSignal.timeout(8000) });
   } catch { /* 心跳失敗不影響監控 */ }
+}
+
+// ---------------- 外部回報（momo 經由 Google Apps Script） ----------------
+
+/** momo 封鎖 Cloudflare Workers 的連線（實測 HTTP 403），改由使用者 Google 帳號的 Apps Script 讀取後回報 */
+export function isIngestProduct(p: Product, settings: Record<string, string>): boolean {
+  return p.store_id === 'momo' && settings.momo_mode === 'ingest';
+}
+
+const INGEST_STALE_MS = 5 * 60_000;
+
+async function ingestWatchdog(ctx: RunContext, products: Product[], stores: Map<string, Store>, tally: Map<string, StoreTally>): Promise<void> {
+  const now = Date.now();
+  for (const p of products) {
+    const lastOk = p.last_success_at ?? p.created_at;
+    if (now - lastOk < INGEST_STALE_MS) continue;
+    if (p.last_checked_at && now - p.last_checked_at < 55_000) continue;
+    const mins = Math.round((now - lastOk) / 60000);
+    await processResult(ctx, p, stores.get(p.store_id)!, {
+      status: 'SITE_ERROR', confidence: 'high', failure: 'transport', source: 'html',
+      reason: `Google Apps Script 已 ${mins} 分鐘沒有回報 momo 檢查結果（請確認 Apps Script 觸發器仍在執行）`,
+    }, 0, tally);
+  }
+}
+
+export interface IngestItem { id: string; status?: number; head?: string; soldOut?: boolean; error?: string }
+
+/** 處理 Apps Script 回報的 momo 頁面資料：與 Worker 自行抓取時用完全相同的判斷邏輯 */
+export async function ingestMomo(env: Env, items: IngestItem[]): Promise<{ processed: number; restocks: number }> {
+  const settings = await getSettings(env);
+  const stores = await getStores(env);
+  const store = stores.get('momo')!;
+  const products = (await getProducts(env)).filter((p) => p.store_id === 'momo' && p.enabled);
+  const ctx: RunContext = { env, now: Date.now(), settings, listingCache: new Map() };
+  const tally = new Map<string, StoreTally>();
+  let processed = 0, restocks = 0;
+  for (const it of items) {
+    const p = products.find((x) => x.external_id === String(it.id));
+    if (!p) continue;
+    let r: CheckResult;
+    if (it.error || !it.status) {
+      r = { status: 'SITE_ERROR', reason: `Apps Script 讀取失敗：${it.error || '無回應'}`, confidence: 'high', failure: 'transport', source: 'html' };
+    } else {
+      const html = String(it.head || '').slice(0, 400_000) + (it.soldOut ? '<!-- 售完補貨中 -->' : '');
+      r = (it.status >= 500)
+        ? { status: 'SITE_ERROR', reason: `momo 回應 HTTP ${it.status}`, confidence: 'high', failure: 'transport', source: 'html', httpStatus: it.status }
+        : transportBlock(it.status, html) ?? parseMomo(p, html, it.status);
+    }
+    r.reason = `${r.reason}（經 Apps Script）`;
+    const out = await processResult(ctx, p, store, r, 0, tally);
+    processed++;
+    if (out.restock) restocks++;
+  }
+  for (const [storeId, t] of tally) {
+    if (t.ok > 0) await env.DB.prepare('UPDATE stores SET consecutive_failures = 0, last_success_at = ? WHERE id = ?').bind(Date.now(), storeId).run();
+    else if (t.fail > 0) await env.DB.prepare('UPDATE stores SET consecutive_failures = consecutive_failures + 1 WHERE id = ?').bind(storeId).run();
+  }
+  await setSetting(env, 'ingest_last_at', String(Date.now()));
+  await sendPending(env);
+  await evaluateStoreAlerts(env, settings);
+  await sendPending(env);
+  return { processed, restocks };
+}
+
+function transportBlock(status: number, html: string): CheckResult | null {
+  const why = detectBlock(status, html);
+  return why ? { status: 'BLOCKED', reason: why, confidence: 'high', failure: 'blocked', source: 'html', httpStatus: status } : null;
 }

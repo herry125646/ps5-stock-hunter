@@ -14,6 +14,8 @@ export interface Env {
   PUBLIC_URL?: string;
   // 外部心跳（healthchecks.io）
   HEALTHCHECK_PING_URL?: string;
+  // 外部回報（Google Apps Script → /api/ingest）
+  INGEST_TOKEN?: string;
   // Cloudflare Browser Run（PChome 商品頁渲染）
   CF_ACCOUNT_ID?: string;
   CF_BR_TOKEN?: string;
