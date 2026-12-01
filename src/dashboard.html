@@ -286,6 +286,7 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
           <div class="setting"><div><b>暫停所有監控</b><div class="d">暫停期間不會檢查任何商品，也不會寄補貨信。</div></div><label class="switch"><input type="checkbox" id="pausedToggle"><span class="track"></span></label></div>
           <div class="setting"><div><b>搶購模式</b><div class="d">標記為搶購目標的 momo 商品改為每 30 秒檢查，信件標題加上【搶購模式】。</div></div><label class="switch"><input type="checkbox" id="huntToggle2"><span class="track"></span></label></div>
           <div class="field" style="margin-top:12px"><label for="sDrop">降價通知門檻（%）</label><input class="input" id="sDrop" type="number" min="1" max="50"><span class="hint">有貨期間價格比上次通知低於這個比例才寄信。</span></div>
+          <div class="field"><label for="sBudget">預算上限（NT$）</label><input class="input" id="sBudget" type="number" min="1000" step="500"><span class="hint">有貨但價格高於這個金額時只標記「超出預算」，不寄信；降到預算內才寄補貨信。</span></div>
           <div class="field"><label for="sAlert">連續失敗幾次寄異常通知</label><input class="input" id="sAlert" type="number" min="2" max="60"></div>
           <div class="form-row">
             <div class="field"><label for="sRender">PChome 瀏覽器抽查間隔（分鐘）</label><input class="input" id="sRender" type="number" min="10" max="720"></div>
@@ -482,7 +483,8 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
 
   function renderVerdict() {
     const el = $('#verdict');
-    const live = S.products.filter((p) => p.enabled && p.buyable);
+    const live = S.products.filter((p) => p.enabled && p.buyable && !p.over_budget);
+    const over = S.products.filter((p) => p.enabled && p.over_budget);
     if (live.length) {
       el.className = 'verdict buy';
       el.innerHTML = `<h1>${live.length === 1 ? esc(live[0].store_name + ' ' + live[0].name) + ' 現在可以買' : `${live.length} 個商品現在可以買`}</h1>
@@ -491,11 +493,12 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
       return;
     }
     el.className = 'verdict';
-    const unsure = S.products.filter((p) => p.enabled && p.color !== 'red');
+    const unsure = S.products.filter((p) => p.enabled && p.color !== 'red' && !p.over_budget);
     let sub = `正在監控 ${S.stats.total} 個商品，最近一次成功檢查是 ${ago(S.stats.last_success_at)}。補貨時會立即寄信到 ${esc(S.server.email.to)}。`;
     if (S.settings.paused) sub = '監控已暫停，目前不會檢查任何商品。';
     else if (unsure.length) sub += ` 其中 ${unsure.length} 個商品暫時無法確認，詳見下方原因。`;
-    el.innerHTML = `<h1>${S.settings.paused ? '監控已暫停' : '目前沒有通路可以買'}</h1><p>${sub}</p>`;
+    if (over.length) sub += ` 另有 ${over.length} 個商品有貨但超出預算 NT$${S.settings.budget_max.toLocaleString()}（${over.map((p) => p.store_name + ' ' + money(p.current_price)).join('、')}），降到預算內時會再通知你。`;
+    el.innerHTML = `<h1>${S.settings.paused ? '監控已暫停' : '預算內目前沒有通路可以買'}</h1><p>${sub}</p>`;
   }
 
   function renderStats() {
@@ -528,7 +531,7 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
         </div>
         <div class="pright">
           <span class="price num">${money(p.current_price)}</span>
-          <span class="chip ${p.color}"><span class="dot ${p.color}"></span>${esc(p.status_label)}</span>
+          ${p.over_budget ? `<span class="chip orange"><span class="dot orange"></span>有貨・超出預算</span>` : `<span class="chip ${p.color}"><span class="dot ${p.color}"></span>${esc(p.status_label)}</span>`}
           <div class="row-actions">
             <a class="btn small" href="${esc(p.url)}" target="_blank" rel="noopener">商品頁</a>
             <button class="btn small" data-check="${p.id}">立即檢查</button>
@@ -646,7 +649,7 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
     $('#pausedToggle').checked = S.settings.paused;
     $('#huntToggle2').checked = S.settings.hunt_mode;
     if (!settingsDirty) {
-      $('#sDrop').value = S.settings.price_drop_pct; $('#sAlert').value = S.settings.alert_after_failures;
+      $('#sBudget').value = S.settings.budget_max; $('#sDrop').value = S.settings.price_drop_pct; $('#sAlert').value = S.settings.alert_after_failures;
       $('#sRender').value = S.settings.render_interval_min; $('#sCap').value = S.settings.render_daily_cap;
       $('#storeSettings').innerHTML = '<h3 style="margin-top:8px">各通路檢查間隔（秒）</h3>' + S.stores.map((s) => `
         <div class="form-row" data-store="${esc(s.id)}">
@@ -664,7 +667,7 @@ dialog .df { padding: 14px 20px 18px; display: flex; gap: 8px; justify-content: 
 
   async function saveSettings(extra) {
     const body = extra || {
-      price_drop_pct: $('#sDrop').value, alert_after_failures: $('#sAlert').value,
+      budget_max: $('#sBudget').value, price_drop_pct: $('#sDrop').value, alert_after_failures: $('#sAlert').value,
       render_interval_min: $('#sRender').value, render_daily_cap: $('#sCap').value,
       stores: [...document.querySelectorAll('[data-store]')].map((r) => ({
         id: r.dataset.store,

@@ -108,18 +108,35 @@ export async function processResult(ctx: RunContext, p: Product, store: Store, r
     const prev = p.definitive_status;
     const nowBuyable = BUYABLE.has(status);
     const wasBuyable = prev != null && BUYABLE.has(prev);
+    // 預算上限：有貨但價格超出預算 → 只標記「超出預算」不寄信；降到預算內時再寄
+    const budget = Number(settings.budget_max || '25000');
+    const inBudget = price != null && (!budget || price <= budget);
     if (nowBuyable && !wasBuyable) {
       restock = true;
       updates.last_restock_at = now;
-      updates.last_notified_price = price ?? null;
       const ins = await env.DB.prepare('INSERT INTO restock_events (product_id, started_at, price, status) VALUES (?, ?, ?, ?)')
         .bind(p.id, now, price ?? null, status).run();
       const eventId = ins.meta?.last_row_id ?? now;
-      const kind = prev == null ? 'new_channel' : 'restock';
+      if (inBudget) {
+        updates.last_notified_price = price ?? null;
+        const kind = prev == null ? 'new_channel' : 'restock';
+        const mail = restockEmail(env, { ...p, ...updates } as Product, store, price ?? null, now, {
+          kind, hunt, reason, status: STATUS_LABEL[status],
+        });
+        await enqueue(env, kind, p.id, `restock:${p.id}:${eventId}`, mail, now);
+      } else {
+        updates.last_notified_price = null; // 超出預算：先不通知，降到預算內時再寄
+      }
+    } else if (nowBuyable && wasBuyable && inBudget && p.last_notified_price == null) {
+      // 有貨期間價格降到預算內 → 寄補貨信（每次補貨期間最多一封）
+      restock = true;
+      updates.last_notified_price = price;
+      const ev = await env.DB.prepare('SELECT id FROM restock_events WHERE product_id = ? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1').bind(p.id).first<{ id: number }>();
       const mail = restockEmail(env, { ...p, ...updates } as Product, store, price ?? null, now, {
-        kind, hunt, reason, status: STATUS_LABEL[status],
+        kind: 'restock', hunt, reason: `價格已降到預算 NT$${budget.toLocaleString()} 以內；${reason}`, status: STATUS_LABEL[status],
       });
-      await enqueue(env, kind, p.id, `restock:${p.id}:${eventId}`, mail, now);
+      mail.subject = mail.subject + '（已降到預算內）';
+      await enqueue(env, 'restock', p.id, `restock:${p.id}:${ev?.id ?? now}`, mail, now);
     } else if (nowBuyable && wasBuyable && price != null && p.last_notified_price) {
       const pct = Number(settings.price_drop_pct || '5');
       if (price <= p.last_notified_price * (1 - pct / 100)) {

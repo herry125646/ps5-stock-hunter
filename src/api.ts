@@ -56,6 +56,7 @@ export async function state(env: Env): Promise<Response> {
       status_label: STATUS_LABEL[p.status] ?? p.status,
       color: statusColor(p.status),
       buyable: BUYABLE.has(p.status),
+      over_budget: BUYABLE.has(p.status) && p.current_price != null && p.current_price > Number(settings.budget_max || 25000),
       app_link: appDeepLink(p),
       min_price: pa?.min_price ?? p.current_price,
       max_price: pa?.max_price ?? p.current_price,
@@ -79,6 +80,7 @@ export async function state(env: Env): Promise<Response> {
       alert_after_failures: Number(settings.alert_after_failures || 5),
       render_interval_min: Number(settings.render_interval_min || 30),
       render_daily_cap: Number(settings.render_daily_cap || 90),
+      budget_max: Number(settings.budget_max || 25000),
     },
     server: {
       last_run_at: Number(settings.last_run_at || 0) || null,
@@ -108,7 +110,7 @@ export async function state(env: Env): Promise<Response> {
     },
     stats: {
       total: enabled.length,
-      in_stock: enabled.filter((p) => BUYABLE.has(p.status)).length,
+      in_stock: enabled.filter((p) => p.buyable && !p.over_budget).length,
       out_of_stock: enabled.filter((p) => NOT_BUYABLE.has(p.status)).length,
       uncertain: enabled.filter((p) => !BUYABLE.has(p.status) && !NOT_BUYABLE.has(p.status)).length,
       checks_today: today?.n ?? 0,
@@ -238,6 +240,7 @@ export async function updateSettings(env: Env, req: Request): Promise<Response> 
   await num('alert_after_failures', 2, 60);
   await num('render_interval_min', 10, 720);
   await num('render_daily_cap', 10, 110);
+  await num('budget_max', 1000, 200000);
   if (b.hunt_mode !== undefined || b.paused !== undefined) {
     await env.DB.prepare('UPDATE products SET next_check_at = 0').run(); // 立即依新模式檢查
   }
