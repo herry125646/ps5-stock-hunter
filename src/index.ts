@@ -56,7 +56,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     try {
       await ensureSchema(env);
-      return await route(req, await resolvePublicUrl(env));
+      return await route(req, await resolveEnv(env));
     } catch (e) {
       console.error(e);
       return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
@@ -65,15 +65,23 @@ export default {
 
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await ensureSchema(env);
-    await runScheduled(await resolvePublicUrl(env));
+    await runScheduled(await resolveEnv(env));
   },
 } satisfies ExportedHandler<Env>;
 
-async function resolvePublicUrl(env: Env): Promise<Env> {
-  if (env.PUBLIC_URL) return env;
+/**
+ * 補齊設定：Cloudflare Secrets 優先；若未設定，改讀 D1 settings 內的 cfg_* 值
+ * （由管理者直接寫入資料庫，永遠不會經由 API 回傳給前端）。
+ */
+const CONFIG_KEYS = ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'DASHBOARD_PASSWORD', 'CF_BR_TOKEN', 'HEALTHCHECK_PING_URL'] as const;
+
+async function resolveEnv(env: Env): Promise<Env> {
+  const merged: Env = { ...env };
   try {
-    const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'public_url'`).first<{ value: string }>();
-    if (r?.value) return { ...env, PUBLIC_URL: r.value };
+    const { results } = await env.DB.prepare(`SELECT key, value FROM settings WHERE key LIKE 'cfg_%' OR key = 'public_url'`).all<{ key: string; value: string }>();
+    const m = new Map(results.map((r) => [r.key, r.value]));
+    for (const k of CONFIG_KEYS) if (!merged[k] && m.get(`cfg_${k}`)) merged[k] = m.get(`cfg_${k}`);
+    if (!merged.PUBLIC_URL && m.get('public_url')) merged.PUBLIC_URL = m.get('public_url');
   } catch { /* ignore */ }
-  return env;
+  return merged;
 }

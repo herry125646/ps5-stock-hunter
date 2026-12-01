@@ -2,6 +2,7 @@ import type { CheckResult, Env, Product, RunContext, Status, Store } from './typ
 import { getProducts, getSettings, getStores, productUpdateStmt, setSetting } from './db';
 import { BUYABLE, STATUS_LABEL, isIndeterminate } from './status';
 import { runCheck } from './monitors';
+import { runDiagnostics } from './diag';
 import { enqueue, priceDropEmail, recoveredEmail, restockEmail, sendPending, systemAlertEmail } from './notify';
 
 const LOCK_TTL_MS = 100_000;
@@ -215,6 +216,7 @@ export async function runScheduled(env: Env, opts: { force?: boolean } = {}): Pr
     const e3 = await sendPending(env); // 重試先前失敗的通知、寄出異常通知
     emails.sent += e3.sent; emails.failed += e3.failed;
     await dailyMaintenance(env, settings, started);
+    await runDiagnostics(env, settings);
     await setSetting(env, 'last_run_ok_at', String(Date.now()));
     await setSetting(env, 'last_run_summary', JSON.stringify({ checked, restocks, emails, at: started }));
     await ping(env, false);
