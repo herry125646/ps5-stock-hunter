@@ -7,6 +7,7 @@ import {
 } from './api';
 import { setSetting } from './db';
 import dashboardHtml from './dashboard.html';
+import { ensureSchema } from './schema';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -54,6 +55,7 @@ async function route(req: Request, env: Env): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     try {
+      await ensureSchema(env);
       return await route(req, await resolvePublicUrl(env));
     } catch (e) {
       console.error(e);
@@ -62,6 +64,7 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await ensureSchema(env);
     await runScheduled(await resolvePublicUrl(env));
   },
 } satisfies ExportedHandler<Env>;

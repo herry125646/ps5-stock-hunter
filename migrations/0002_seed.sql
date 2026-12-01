@@ -60,4 +60,5 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('alert_after_failures', '5'),
   ('render_interval_min', '30'),
   ('render_daily_cap', '90'),
-  ('log_retention_days', '30');
+  ('log_retention_days', '30'),
+  ('seeded', '1');

@@ -1,8 +1,8 @@
-name: 部署到 Cloudflare
+name: 部署到 Cloudflare（備用）
 
+# 主要部署方式是 Cloudflare Workers Builds 直接連接 GitHub（推送即部署）。
+# 這個流程只在需要時手動執行（需先設定 GitHub Secrets）。
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

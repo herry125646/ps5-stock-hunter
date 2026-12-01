@@ -1,11 +1,15 @@
 # PS5 STOCK HUNTER — Cloudflare Worker 設定
-# 正式環境的 database_id 由 scripts/deploy.sh 在部署時自動填入，請勿手動修改。
+# 部署方式：Cloudflare Workers Builds 直接連接 GitHub，推送到 main 即自動部署。
+# D1 資料庫由 wrangler 自動建立（不需填 database_id），資料表由 Worker 啟動時自動建立。
+# 密碼類設定請放在 Cloudflare 後台的 Secrets，不要寫在這個檔案。
 
 name = "ps5-stock-hunter"
 main = "src/index.ts"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
+# 保留在 Cloudflare 後台手動新增的變數，部署時不會被清掉
+keep_vars = true
 
 # 每分鐘觸發一次監控（Cloudflare 免費方案支援的最短間隔）
 [triggers]
@@ -14,17 +18,17 @@ crons = ["* * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "ps5-stock-hunter"
-database_id = "__D1_DATABASE_ID__"
 migrations_dir = "migrations"
 
 [[rules]]
 type = "Text"
-globs = ["**/*.html"]
+globs = ["**/*.html", "**/*.sql"]
 fallthrough = true
 
 [vars]
 NOTIFY_TO = "s11013086@gmail.com"
 EMAIL_MODE = "smtp"
+CF_ACCOUNT_ID = "b0c16fd4b0f64341f6153a6a9b8aaf28"
 
 [observability]
 enabled = true

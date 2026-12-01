@@ -119,12 +119,12 @@ async function setSetting(env: Env, key: string, value: string): Promise<void> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface RenderOutcome { ok: boolean; markdown?: string; error?: string; quota?: boolean; }
+export interface RenderOutcome { ok: boolean; markdown?: string; error?: string; quota?: boolean; notConfigured?: boolean; }
 
 export async function renderMarkdown(ctx: RunContext, url: string): Promise<RenderOutcome> {
   const { env } = ctx;
   if (!env.CF_ACCOUNT_ID || !env.CF_BR_TOKEN) {
-    return { ok: false, error: '尚未設定 Browser Run（CF_ACCOUNT_ID / CF_BR_TOKEN），無法渲染 PChome 商品頁' };
+    return { ok: false, notConfigured: true, error: '尚未設定 Browser Run（CF_BR_TOKEN），只能依分類頁判斷' };
   }
   // 每日配額（UTC 日）
   const day = new Date(Date.now()).toISOString().slice(0, 10);
@@ -249,6 +249,19 @@ export async function checkPchome(p: Product, ctx: RunContext, opts: { forceRend
   const out = await renderMarkdown(ctx, pchomeUrl(ctx.env, p.external_id));
   if (!out.ok) {
     patch.last_render_at = now; // 避免失敗時每分鐘重試耗盡額度
+    if (transition) {
+      // 「到貨通知我」按鈕消失是很強的補貨訊號；無法渲染確認時寧可先通知（信中會註明未經商品頁確認）
+      return {
+        status: 'IN_STOCK', confidence: 'high', source: 'listing', productPatch: patch, price: listingPrice,
+        reason: `分類頁「到貨通知我」按鈕消失，疑似補貨（未經商品頁確認：${out.error}），請立即打開商品頁查看`,
+      };
+    }
+    if (out.notConfigured && !listingError) {
+      return {
+        status: 'UNKNOWN', confidence: 'high', source: 'listing', productPatch: patch, price: listingPrice,
+        reason: listingState === 'absent' ? '分類頁找不到此商品，且未設定瀏覽器確認' : '分類頁沒有顯示到貨通知按鈕，但未設定瀏覽器確認，無法判斷',
+      };
+    }
     if (listingError) {
       return {
         status: listingBlocked ? 'BLOCKED' : 'SITE_ERROR', confidence: 'high', source: 'listing', productPatch: patch,

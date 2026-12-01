@@ -18,17 +18,14 @@ fi
 
 echo "▶ 1/4 準備 D1 資料庫"
 DB_ID=$($WR d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name == $n) | .uuid' | head -1)
-if [ -z "$DB_ID" ]; then
-  echo "  建立新資料庫 $DB_NAME"
-  $WR d1 create "$DB_NAME" --location apac
-  DB_ID=$($WR d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name == $n) | .uuid' | head -1)
+if [ -n "$DB_ID" ]; then
+  sed -i.bak "s/^database_name = \"$DB_NAME\"$/&\ndatabase_id = \"$DB_ID\"/" wrangler.toml && rm -f wrangler.toml.bak
+  echo "  使用既有資料庫 $DB_ID"
+else
+  echo "  尚無資料庫，部署時由 wrangler 自動建立"
 fi
-[ -n "$DB_ID" ] || { echo "::error::無法取得 D1 資料庫 ID"; exit 1; }
-sed -i.bak "s/__D1_DATABASE_ID__/$DB_ID/" wrangler.toml && rm -f wrangler.toml.bak
-echo "  database_id = $DB_ID"
 
-echo "▶ 2/4 套用資料庫結構（已套用的版本會自動略過）"
-$WR d1 migrations apply "$DB_NAME" --remote
+echo "▶ 2/4 （資料表由 Worker 啟動時自動建立，無需遷移）"
 
 echo "▶ 3/4 部署 Worker"
 OUT=$($WR deploy 2>&1 | tee /dev/stderr)
